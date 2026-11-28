@@ -487,6 +487,10 @@ $("rtListaMenu").onclick = async (e) => {
   catch (err) { toast("No se pudo cambiar: " + (err.code || err.message)); }
 };
 $("btnNuevoPlato").onclick = () => formPlato({ cat: catSel === "Todos" ? "Platos" : catSel }, null);
+if ($("btnEscanearMenu")) $("btnEscanearMenu").onclick = () => {
+  if (!window.MenuScan) return toast("El escáner no se cargó. Recarga la página.");
+  window.MenuScan.abrir({ db, mid, getMenu: () => menu, listaCats, TS, toast, modal, cerrarModal, esc });
+};
 
 /* Foto reducida a ~480 px JPEG para que quepa en la base de datos */
 function reducirFoto(file, max, calidad) {
