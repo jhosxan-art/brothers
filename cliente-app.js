@@ -1937,6 +1937,53 @@
     return out;
   }
 
+  /* ---------- PROMOCIÓN push → chat: tarjeta del anuncio + PEDIR AHORA (menú del negocio → ubicación → pedido directo) ---------- */
+  function tarjetaPromo(p, foto) {
+    const d = document.createElement("div"); d.className = "wa-burbuja-bot sin-anim"; d.style.cssText = "padding:8px;max-width:92%";
+    if (foto) { const im = document.createElement("img"); im.alt = ""; im.src = foto; im.style.cssText = "width:100%;max-height:200px;object-fit:cover;border-radius:10px;display:block;margin-bottom:6px"; d.appendChild(im); }
+    const t = document.createElement("div"); t.style.cssText = "font-size:19px;font-weight:800;line-height:1.15"; t.textContent = String(p.titulo || ""); d.appendChild(t);
+    if (p.desc) { const s = document.createElement("div"); s.style.cssText = "font-size:13px;margin-top:4px;opacity:.85"; s.textContent = String(p.desc); d.appendChild(s); }
+    $("convo").appendChild(d); bajar();
+  }
+  async function promoDirecto(id, lista) {
+    const v = datos.v, pr = v.promo || {};
+    let foto = "";
+    if (pr.foto) { try { const s = await db.ref("difusionesFoto/" + pr.id).once("value"); const f = s.val(); if (typeof f === "string" && f.indexOf("data:image/") === 0) foto = f; } catch (_) { } }
+    if (!vivo(id)) return;
+    tarjetaPromo(pr, foto);
+    const r = lista.find((x) => x.uid === pr.r);
+    if (!r) {
+      if (pr.r) { if (!(await di(id, "😕 " + String(pr.rn || "Ese negocio") + " no está recibiendo pedidos ahora mismo (cerrado o fuera de horario). Mira otros negocios abiertos."))) return; }
+      guardar("promo", null); return;
+    }
+    const k = await opciones(id, [{ clave: "p", texto: "🛵 PEDIR AHORA · " + r.nombre }, { clave: "o", texto: "🔎 Ver otros negocios" }]);
+    if (!vivo(id)) return;
+    if (k !== "p") { guardar("promo", null); return; }
+    const m = await armarPedidoMenu(id, r);
+    if (!vivo(id)) return;
+    if (m.volver) { guardar("promo", null); return; }
+    if (m.sinMenu) { if (!(await di(id, "Ese negocio aún no tiene su menú disponible. Cuéntame qué deseas pedir."))) return; guardar("libre", true); return; }
+    guardar("rest", { uid: r.uid, nombre: r.nombre, lat: r.lat, lng: r.lng, items: m.items, nota: m.nota || "" });
+    guardar("quiere", RESUMEN_ITEMS(m.items)); guardar("origen", r.nombre);
+    guardar("quien", "yo");   // recibe él: solo se activa su ubicación y el pedido sale directo al negocio y al repartidor
+    if (!(await di(id, "📍 Activa tu ubicación para llevarte el pedido. Al confirmarla, tu orden pasa directo al negocio y al repartidor."))) return;
+  }
+  let promoPend = null;
+  async function lanzarPromoPend() {
+    const pid = promoPend; promoPend = null;
+    if (!pid || cerradoServicio || !perfil) return;
+    try {
+      const s = await db.ref("difusiones/" + pid).once("value"), d = s.val();
+      if (!d || !d.titulo) return;
+      if (datos.servicio) reiniciarConvo();   // si estaba a medias con otro pedido, el anuncio tiene prioridad
+      const pr = { id: pid, titulo: String(d.titulo).slice(0, 80), desc: String(d.desc || "").slice(0, 300), foto: !!d.tieneFoto, r: typeof d.restauranteUid === "string" ? d.restauranteUid : "", rn: String(d.restauranteNombre || "").slice(0, 60) };
+      iniciarFlujo("comida", "🔥 " + pr.titulo, { promo: pr });
+    } catch (_) { }
+  }
+  window.__abrirPromo = (pid) => { if (typeof pid !== "string" || !/^[A-Za-z0-9_-]{6,40}$/.test(pid)) return; promoPend = pid; if (perfil && $("vPedido") && !$("vPedido").classList.contains("oculto")) lanzarPromoPend(); };
+  try { const u = new URL(location.href), pp = u.searchParams.get("promo"); if (pp && /^[A-Za-z0-9_-]{6,40}$/.test(pp)) { promoPend = pp; u.searchParams.delete("promo"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); } } catch (_) { }
+  if (navigator.serviceWorker) { try { navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.promo) window.__abrirPromo(e.data.promo); }); } catch (_) { } }
+
   async function flujoComida(id) {
     const v = datos.v;
     if (!v.rest && !v.quiere && !v.libre) {
@@ -1946,6 +1993,8 @@
         if (!(await di(id, "No encontré negocios abiertos en tu ciudad ahora mismo" + (errRest ? " (" + errRest + ")" : "") + ". Cuéntame qué deseas pedir y lo coordinamos."))) return;
         guardar("libre", true);
       } else {
+        if (v.promo) { await promoDirecto(id, lista); if (!vivo(id)) return; }
+        if (!v.rest && !v.libre) {
         if (!(await di(id, "🍔 ¡Qué rico! ¿Qué se te antoja? Busca un negocio o un plato y te muestro quién lo tiene.", "c0"))) return;
         const menuModo = () => opciones(id, [{ clave: "b", texto: "🔎 Buscar negocio o antojo" }, { clave: "t", texto: "🍔 Ver todos los negocios" }, { clave: "otro", texto: "✍️ Otro establecimiento" }]);
         let modo = await menuModo(), hecho = false;
@@ -1976,6 +2025,7 @@
           hecho = true;
         }
         if (!vivo(id)) return;
+        }
       }
     }
     if (!v.quiere) {
@@ -2123,14 +2173,16 @@
     if (previa && !cerradoServicio) retomarConvo(previa);
     else { if (!previa) borrarHistorial(); reiniciarConvo(); }
     pintarHorario();
+    if (promoPend) { if (previa && !cerradoServicio) reiniciarConvo(); lanzarPromoPend(); }
   }
 
-  function iniciarFlujo(clave, etiqueta) {
+  function iniciarFlujo(clave, etiqueta, v0) {
     if (!FLUJOS[clave] || cerradoServicio) return;
     convId++;
     const id = convId;
     pendTexto = null; gpsListo = null;
     datos = nuevosDatos(clave);
+    if (v0 && typeof v0 === "object") datos.v = Object.assign({}, v0);
     $("menuInicio").classList.add("oculto");
     $("btnReiniciar").classList.remove("oculto");
     addYo(etiqueta);
@@ -3009,6 +3061,7 @@
         try { await P.createChannel({ id: "avisos", name: "Avisos y promociones", description: "Ofertas y avisos de Brother’s Deliverys", importance: 5, sound: "default", vibration: true, lights: true, visibility: 1 }); } catch (_) { }
         const perm = await P.requestPermissions(); if (perm.receive !== "granted") return false;
         P.addListener("registration", (t) => { if (t && t.value && auth.currentUser) db.ref("clientesPush/" + auth.currentUser.uid).set({ t: t.value, ts: firebase.database.ServerValue.TIMESTAMP }).catch(() => { }); });
+        P.addListener("pushNotificationActionPerformed", (a) => { try { const d = a && a.notification && a.notification.data; if (d && d.id && d.tipo === "promo") window.__abrirPromo(String(d.id)); } catch (_) { } });
         await P.register();
         return true;
       } catch (e) { console.warn("Push nativo cliente:", e && e.message ? e.message : e); return false; }

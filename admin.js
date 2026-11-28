@@ -522,8 +522,60 @@ async function actualizarGuiaSol(id, s) {
 function pintarGuiasSolicitud(uid) {
   Object.entries(solicitudesMapa).forEach(([id, s]) => { if (s && s.repartidorUid === uid && solActivaDe(uid) && solActivaDe(uid)[0] === id) actualizarGuiaSol(id, s); });
 }
+/* 👨‍🍳 COCINANDO: el restaurante ya está preparando el pedido → icono con cronómetro en el mapa, sobre el negocio */
+const marcasCocina = {};   // id → marker
+let cronoCocinaT = null;
+function puntoCocina(s) {
+  const p = s && s.pedido, r = p && p.retiro;
+  return r && typeof r.lat === "number" && typeof r.lng === "number" ? { lat: r.lat, lng: r.lng } : null;
+}
+function textoCrono(fin) {
+  const d = fin - Date.now(), a = Math.abs(Math.round(d / 1000));
+  return (d < 0 ? "+" : "") + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
+}
+function iconoCocina(s) {
+  const r = s.rest || {}, fin = Number(r.aceptadoTs) && Number(r.prepMin) ? Number(r.aceptadoTs) + Number(r.prepMin) * 60000 : 0;
+  const nom = (s.pedido && s.pedido.restauranteNombre) || "Restaurante";
+  return L.divIcon({
+    className: "",
+    html: `<div class="pin-cocina"><span>👨‍🍳</span></div><span class="etq-cocina">🍳 ${esc(nom)}${fin ? `<b class="cr-cocina" data-fin="${fin}">${textoCrono(fin)}</b>` : ""}</span>`,
+    iconSize: [44, 44], iconAnchor: [22, 22]
+  });
+}
+function estiloCocina() {
+  if (document.getElementById("estiloCocina")) return;
+  const st = document.createElement("style"); st.id = "estiloCocina";
+  st.textContent = ".pin-cocina{width:44px;height:44px;border-radius:50%;background:#FF6A00;border:3px solid #fff;display:grid;place-items:center;font-size:22px;box-shadow:0 0 0 0 rgba(255,106,0,.7);animation:cocinaPulso 1.6s infinite}" +
+    "@keyframes cocinaPulso{70%{box-shadow:0 0 0 14px rgba(255,106,0,0)}100%{box-shadow:0 0 0 0 rgba(255,106,0,0)}}" +
+    ".etq-cocina{position:absolute;left:50%;top:48px;transform:translateX(-50%);white-space:nowrap;background:#1f2933;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:800;display:flex;gap:6px;align-items:center}" +
+    ".etq-cocina b{background:#FF6A00;border-radius:8px;padding:0 6px;font-variant-numeric:tabular-nums;font-size:12px}.etq-cocina b.tarde{background:#D90429}";
+  document.head.appendChild(st);
+}
+function tickCocina() {
+  document.querySelectorAll(".cr-cocina").forEach((b) => { const f = Number(b.dataset.fin); if (!f) return; b.textContent = textoCrono(f); b.classList.toggle("tarde", f < Date.now()); });
+}
+function pintarCocinando() {
+  if (!mapa) return;
+  estiloCocina();
+  const vivas = new Set();
+  Object.entries(solicitudesMapa).forEach(([id, s]) => {
+    if (!s || !s.rest || s.rest.estado !== "preparando" || ["entregado", "cancelado"].includes(s.estado || "")) return;
+    const p = puntoCocina(s); if (!p) return;
+    vivas.add(id);
+    const clave = String(s.rest.aceptadoTs || "") + "|" + String(s.rest.prepMin || "");
+    let mk = marcasCocina[id];
+    if (!mk) { mk = marcasCocina[id] = L.marker([p.lat, p.lng], { icon: iconoCocina(s), zIndexOffset: 2500 }).addTo(mapa); mk._clave = clave; }
+    else { mk.setLatLng([p.lat, p.lng]); if (mk._clave !== clave) { mk.setIcon(iconoCocina(s)); mk._clave = clave; } }
+    mk.unbindPopup();
+    mk.bindPopup(() => { const x = solicitudesMapa[id] || s, pp = x.pedido || {}; return `<div class="pop-rep"><strong>👨‍🍳 Cocinando · ${esc(pp.restauranteNombre || "Restaurante")}</strong><small>Pedido de ${esc(x.nombre || "Cliente")}</small>${pp.quiere ? `<small>🛍️ ${esc(pp.quiere)}</small>` : ""}${x.repartidorUid ? `<small>🛵 ${esc(x.repartidorNombre || nombreUid(x.repartidorUid))}</small>` : "<small>Aún sin repartidor</small>"}</div>`; }, { offset: [0, -14] });
+  });
+  Object.keys(marcasCocina).forEach((id) => { if (!vivas.has(id)) { try { mapa.removeLayer(marcasCocina[id]); } catch (_) {} delete marcasCocina[id]; } });
+  if (!cronoCocinaT) cronoCocinaT = setInterval(tickCocina, 1000);
+  tickCocina();
+}
 function pintarSolicitudesMapa() {
   if (!mapa) return;
+  try { pintarCocinando(); } catch (_) {}
   const activas = new Set(), tomadas = new Set();
   Object.entries(solicitudesMapa).forEach(([id, s]) => {
     if (!s) return;

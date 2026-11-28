@@ -430,23 +430,33 @@
         #prVDesc{font-size:13px;opacity:.9}
         #prVFoto{width:100%;max-height:200px;object-fit:cover;border-radius:12px}
         .pr-msg{font-weight:700;font-size:14px}.pr-msg.ok{color:#0a7a3d}.pr-msg.error{color:#c1121f}
+        #panelPromos select{width:100%;box-sizing:border-box;border:1.5px solid #cfd8dc;border-radius:12px;padding:10px 12px;font:inherit;background:#fff}
+        #prCuando{display:flex;gap:6px}#prCuando button{border:1.5px solid #FF6A00;background:#fff;color:#C2410C;border-radius:999px;padding:7px 14px;font-weight:800}#prCuando button.on{background:#FF6A00;color:#fff}
+        .pr-vbtn{margin-top:4px;background:#FF6A00;color:#fff;font-weight:800;text-align:center;border-radius:12px;padding:10px;font-size:14px}.pr-vbtn.oculto{display:none}
+        #prProg{list-style:none;margin:0;padding:0;display:grid;gap:8px}#prProg li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #eee;padding:4px 0}#prProg li div{display:grid;min-width:0}#prProg small{color:#666}#prProg button{border:0;border-radius:10px;padding:7px 10px;background:#fde8ea;color:#c1121f;font-weight:800}
         #prHist{list-style:none;margin:0;padding:0;display:grid;gap:6px}#prHist li{display:grid;border-bottom:1px solid #eee;padding:4px 0}#prHist small{color:#666}
       </style>
       <div class="pr-caja">
         <h2>📣 Enviar promoción (push)</h2>
         <label>Enviar a</label>
         <div id="prDest"><button type="button" data-d="todos" class="on">Todos</button><button type="button" data-d="restaurantes">Restaurantes</button><button type="button" data-d="clientes">Clientes</button></div>
+        <label for="prRest">Restaurante del anuncio (al tocarlo, el cliente va directo a su menú)</label>
+        <select id="prRest"><option value="">— Sin restaurante —</option></select>
         <label for="prTit">Título (letra grande)</label>
         <input id="prTit" type="text" maxlength="60" placeholder="Ej. 🍔 ¡2x1 en combos hoy!" autocomplete="off">
         <label for="prDesc">Descripción (letra pequeña)</label>
         <textarea id="prDesc" rows="3" maxlength="180" placeholder="Ej. Solo hoy hasta las 9 pm. Pide ya en la app de Brother’s Deliverys."></textarea>
         <small id="prCuenta"></small>
         <div class="acciones-fila"><button id="prFotoBtn" class="mini" type="button">📷 Agregar foto</button><button id="prFotoQuitar" class="mini peligro oculto" type="button">Quitar foto</button><input id="prFoto" type="file" accept="image/*" hidden></div>
+        <label>Cuándo enviar</label>
+        <div id="prCuando" class="pr-cuando"><button type="button" data-c="ahora" class="on">Ahora</button><button type="button" data-c="prog">🗓️ Programar</button></div>
+        <input id="prFecha" type="datetime-local" class="oculto" style="width:100%;box-sizing:border-box;border:1.5px solid #cfd8dc;border-radius:12px;padding:10px 12px;font:inherit">
         <label>Así se verá</label>
-        <div class="pr-vista"><small>Brother’s Deliverys · ahora</small><div id="prVTit"></div><div id="prVDesc"></div><img id="prVFoto" alt="" style="display:none"></div>
+        <div class="pr-vista"><small>Brother’s Deliverys · ahora</small><div id="prVTit"></div><div id="prVDesc"></div><img id="prVFoto" alt="" style="display:none"><div id="prVBtn" class="pr-vbtn oculto">🛵 PEDIR AHORA · <span id="prVRest"></span></div></div>
         <button id="prEnviar" type="button">📣 ENVIAR AHORA</button>
         <div id="prMsg" class="pr-msg" role="status" aria-live="polite"></div>
       </div>
+      <div class="pr-caja"><h2>🗓️ Programadas</h2><ul id="prProg"></ul></div>
       <div class="pr-caja"><h2>Últimas enviadas</h2><ul id="prHist"></ul></div>
     </section>
 
@@ -623,8 +633,8 @@
   <script src="chat.js?v=20261126a"></script>
   <script src="policia.js?v=20261126a"></script>
   <script src="ordenes-core.js?v=20261126a"></script>
-  <script src="admin.js?v=2026112803"></script>
-  <script src="push-admin.js?v=2026112803"></script>
+  <script src="admin.js?v=2026112806"></script>
+  <script src="push-admin.js?v=2026112806"></script>
   <script src="ordenes-admin.js?v=2026112805"></script>
   <script>
     /* Botón 📣 del encabezado: abre el panel de promociones (junto a «Salir»; solo con sesión iniciada) */
@@ -642,7 +652,7 @@
       document.querySelectorAll(".tabs button").forEach(function (b) { b.addEventListener("click", function () { var pan = document.getElementById("panelPromos"); if (pan) pan.classList.add("oculto"); bp.classList.remove("activa"); }); });
     });
   </script>
-  <script src="promociones.js?v=2026112804"></script>
+  <script src="promociones.js?v=2026112806"></script>
   <script src="espectador-extras.js?v=20261126a"></script>
   <script>
     /* ---- FASE 1 · Service Worker de push + redirección inteligente al panel de Solicitudes ---- */
