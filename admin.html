@@ -431,6 +431,9 @@
         #prVFoto{width:100%;max-height:200px;object-fit:cover;border-radius:12px}
         .pr-msg{font-weight:700;font-size:14px}.pr-msg.ok{color:#0a7a3d}.pr-msg.error{color:#c1121f}
         #panelPromos select{width:100%;box-sizing:border-box;border:1.5px solid #cfd8dc;border-radius:12px;padding:10px 12px;font:inherit;background:#fff}
+        #prMenuCaja.oculto{display:none}#prMenu{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:260px;overflow:auto;margin-top:4px}
+        #prMenu button{display:grid;gap:2px;border:2px solid #e3e8ec;background:#fff;border-radius:12px;padding:4px;text-align:center;font-size:11px;font-weight:700;color:#222}#prMenu button.on{border-color:#FF6A00;background:#FFF3E8}
+        #prMenu img,#prMenu .pm-i{width:100%;height:64px;object-fit:cover;border-radius:8px;background:#F1F4F7;display:grid;place-items:center;font-size:24px}
         #prCuando{display:flex;gap:6px}#prCuando button{border:1.5px solid #FF6A00;background:#fff;color:#C2410C;border-radius:999px;padding:7px 14px;font-weight:800}#prCuando button.on{background:#FF6A00;color:#fff}
         .pr-vbtn{margin-top:4px;background:#FF6A00;color:#fff;font-weight:800;text-align:center;border-radius:12px;padding:10px;font-size:14px}.pr-vbtn.oculto{display:none}
         #prProg{list-style:none;margin:0;padding:0;display:grid;gap:8px}#prProg li{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid #eee;padding:4px 0}#prProg li div{display:grid;min-width:0}#prProg small{color:#666}#prProg button{border:0;border-radius:10px;padding:7px 10px;background:#fde8ea;color:#c1121f;font-weight:800}
@@ -442,6 +445,7 @@
         <div id="prDest"><button type="button" data-d="todos" class="on">Todos</button><button type="button" data-d="restaurantes">Restaurantes</button><button type="button" data-d="clientes">Clientes</button></div>
         <label for="prRest">Restaurante del anuncio (al tocarlo, el cliente va directo a su menú)</label>
         <select id="prRest"><option value="">— Sin restaurante —</option></select>
+        <div id="prMenuCaja" class="oculto"><label>Platillo del anuncio (toca uno; opcional). Al tocar la notificación, el cliente verá ese platillo ya elegido.</label><div id="prMenu"></div></div>
         <label for="prTit">Título (letra grande)</label>
         <input id="prTit" type="text" maxlength="60" placeholder="Ej. 🍔 ¡2x1 en combos hoy!" autocomplete="off">
         <label for="prDesc">Descripción (letra pequeña)</label>
@@ -652,7 +656,7 @@
       document.querySelectorAll(".tabs button").forEach(function (b) { b.addEventListener("click", function () { var pan = document.getElementById("panelPromos"); if (pan) pan.classList.add("oculto"); bp.classList.remove("activa"); }); });
     });
   </script>
-  <script src="promociones.js?v=2026112806"></script>
+  <script src="promociones.js?v=2026112808"></script>
   <script src="espectador-extras.js?v=20261126a"></script>
   <script>
     /* ---- FASE 1 · Service Worker de push + redirección inteligente al panel de Solicitudes ---- */

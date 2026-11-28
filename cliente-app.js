@@ -1759,7 +1759,7 @@
 
   /* Menú compacto del negocio (menus/{uid}). Después de confirmar, pregunta el sabor de cada bebida.
      Resuelve { items, nota } | { sinMenu } | { volver } */
-  function armarPedidoMenu(id, r) {
+  function armarPedidoMenu(id, r, opc) {
     return new Promise(async (res) => {
       const platos = await cargarPlatos(r.menuDe || r.uid);
       if (!vivo(id)) return;
@@ -1791,7 +1791,7 @@
           const cb = document.createElement("button"); cb.type = "button"; cb.className = "wm-chip"; cb.textContent = cat || "Menú";
           const kCat = cat; cb.dataset.k = kCat; cb.onclick = () => aplicarFiltro(kCat);
           chips.appendChild(cb); }
-        const f = document.createElement("div"); f.className = "wm-fila"; f.dataset.cat = cat;
+        const f = document.createElement("div"); f.className = "wm-fila"; f.dataset.cat = cat; f.dataset.k = p.k;
         const img = document.createElement("div"); img.className = "wm-img";
         if (typeof p.foto === "string" && p.foto.indexOf("data:image/") === 0) { const im = document.createElement("img"); im.alt = ""; im.src = p.foto; img.appendChild(im); }
         else img.textContent = /beb|jug|refr|gas/i.test(p.cat || "") ? "🥤" : "🍽️";
@@ -1902,6 +1902,15 @@
         res({ items, nota });
       };
       $("convo").appendChild(caja); bajar();
+      if (opc && opc.pre) {
+        const pp = platos.find((x) => x.k === opc.pre);
+        if (pp) {
+          cant[pp.k] = 1; calc();
+          const fila = lista.querySelector('[data-k="' + String(pp.k).replace(/"/g, "") + '"]');
+          if (fila) { const sp = fila.querySelector(".wm-q span"); if (sp) sp.textContent = "1"; try { fila.scrollIntoView({ block: "nearest" }); } catch (_) { } }
+          if (opc.auto) ok.onclick();
+        }
+      }
     });
   }
 
@@ -1956,10 +1965,15 @@
       if (pr.r) { if (!(await di(id, "😕 " + String(pr.rn || "Ese negocio") + " no está recibiendo pedidos ahora mismo (cerrado o fuera de horario). Mira otros negocios abiertos."))) return; }
       guardar("promo", null); return;
     }
-    const k = await opciones(id, [{ clave: "p", texto: "🛵 PEDIR AHORA · " + r.nombre }, { clave: "o", texto: "🔎 Ver otros negocios" }]);
+    const pl = pr.p ? (await cargarPlatos(r.menuDe || r.uid)).find((x) => x.k === pr.p) : null;
     if (!vivo(id)) return;
-    if (k !== "p") { guardar("promo", null); return; }
-    const m = await armarPedidoMenu(id, r);
+    if (pr.p && !pl) { if (!(await di(id, "ℹ️ Ese platillo ya no está disponible. Te muestro el menú de " + r.nombre + "."))) return; }
+    const k = await opciones(id, pl
+      ? [{ clave: "p", texto: "🛵 PEDIR AHORA · " + pl.nombre }, { clave: "m", texto: "📋 Ver el menú de " + r.nombre }, { clave: "o", texto: "🔎 Ver otros negocios" }]
+      : [{ clave: "m", texto: "🛵 PEDIR AHORA · " + r.nombre }, { clave: "o", texto: "🔎 Ver otros negocios" }]);
+    if (!vivo(id)) return;
+    if (k !== "p" && k !== "m") { guardar("promo", null); return; }
+    const m = await armarPedidoMenu(id, r, pl ? { pre: pl.k, auto: k === "p" } : null);
     if (!vivo(id)) return;
     if (m.volver) { guardar("promo", null); return; }
     if (m.sinMenu) { if (!(await di(id, "Ese negocio aún no tiene su menú disponible. Cuéntame qué deseas pedir."))) return; guardar("libre", true); return; }
@@ -1976,7 +1990,7 @@
       const s = await db.ref("difusiones/" + pid).once("value"), d = s.val();
       if (!d || !d.titulo) return;
       if (datos.servicio) reiniciarConvo();   // si estaba a medias con otro pedido, el anuncio tiene prioridad
-      const pr = { id: pid, titulo: String(d.titulo).slice(0, 80), desc: String(d.desc || "").slice(0, 300), foto: !!d.tieneFoto, r: typeof d.restauranteUid === "string" ? d.restauranteUid : "", rn: String(d.restauranteNombre || "").slice(0, 60) };
+      const pr = { id: pid, titulo: String(d.titulo).slice(0, 80), desc: String(d.desc || "").slice(0, 300), foto: !!d.tieneFoto, p: typeof d.platoId === "string" ? d.platoId : "", r: typeof d.restauranteUid === "string" ? d.restauranteUid : "", rn: String(d.restauranteNombre || "").slice(0, 60) };
       iniciarFlujo("comida", "🔥 " + pr.titulo, { promo: pr });
     } catch (_) { }
   }

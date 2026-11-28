@@ -1826,6 +1826,12 @@
         "desde": {
           ".validate": "newData.isNumber()"
         },
+        "platoId": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+        },
+        "platoNombre": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
         "$otro": {
           ".validate": false
         }
