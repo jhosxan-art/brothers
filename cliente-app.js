@@ -1844,9 +1844,12 @@
               const saboresRest = [...new Set(platos.flatMap((q) => q.sabores || []))].slice(0, 12);
               const opcSab = p.sabores.length ? p.sabores : saboresRest;
               let sabYa = false;
-              if (p.extras.length) {
+              /* Si ya eligió una bebida en el menú, no se le sugieren bebidas como adicional (evita repetir) */
+              const bebElegida = e.some((q) => esBebTxt((q.cat || "") + " " + q.nombre)), esBebPlato = esBebTxt((p.cat || "") + " " + p.nombre);
+              const extrasVis = p.extras.map((x, i) => ({ x, i })).filter((o) => !(bebElegida && !esBebPlato && esBebTxt(o.x.n)));
+              if (extrasVis.length) {
                 if (!(await di(id, "➕ ¿Quieres agregar algún adicional a " + rotulo + "? Marca los que quieras:"))) return;
-                const cl = await multiOpciones(id, p.extras.map((x, i) => ({ clave: String(i), texto: x.n + " · +C$ " + x.p.toFixed(2) })), "Agregar", "Ninguno, continuar");
+                const cl = await multiOpciones(id, extrasVis.map((o) => ({ clave: String(o.i), texto: o.x.n + " · +C$ " + o.x.p.toFixed(2) })), "Agregar", "Ninguno, continuar");
                 if (!vivo(id)) return;
                 for (const c of cl) {
                   const x = p.extras[Number(c)]; let nom = x.n; pu += x.p;
