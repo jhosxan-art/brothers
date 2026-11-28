@@ -583,7 +583,11 @@
 
     try {
       const s = await refSolicitud.once("value");
-      if (!s.exists()) { recuperando = false; borrarSesion(); if (!silencioso) await pausaSplash(); return pedirDetalles(); }
+      const vv = s.val();
+      if (!s.exists() || !vv || typeof vv.estado !== "string") {   // sin solicitud, o «huérfana» (restos sin estado que deja una escritura tardía tras cancelar)
+        if (s.exists()) { try { await refSolicitud.remove(); } catch (_) { } }
+        recuperando = false; borrarSesion(); if (!silencioso) await pausaSplash(); return pedirDetalles();
+      }
     } catch (e) {
       return errorCarga("No se pudo abrir tu chat: " + (e.code || e.message));
     }
@@ -778,7 +782,9 @@
   /* ---------- Estado de la solicitud ---------- */
   function escucharSolicitud() {
     refSolicitud.on("value", (s) => {
-      if (!s.exists()) {
+      const v0 = s.val();
+      if (!s.exists() || !v0 || typeof v0.estado !== "string") {   // también cuenta como «desapareció» si solo quedan restos sin estado (p. ej. GPS escrito tarde)
+        if (s.exists() && !cerrado) { try { refSolicitud.remove(); } catch (_) { } }
         if (cerrado) return;
         /* La solicitud desapareció con el chat abierto (la central la canceló o la limpió): se cierra el ciclo SIN recargar,
            con las escuchas vivas y el chat visible para que el cliente pueda seguir escribiendo. */
