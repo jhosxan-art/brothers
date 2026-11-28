@@ -584,10 +584,10 @@
     try {
       const s = await refSolicitud.once("value");
       const vv = s.val();
-      if (!s.exists() || !vv || typeof vv.estado !== "string") {   // sin solicitud, o «huérfana» (restos sin estado que deja una escritura tardía tras cancelar)
-        if (s.exists()) { try { await refSolicitud.remove(); } catch (_) { } }
-        recuperando = false; borrarSesion(); if (!silencioso) await pausaSplash(); return pedirDetalles();
+      if (s.exists() && (!vv || typeof vv.estado !== "string")) {   // «huérfana»: restos sin estado que deja una escritura tardía; el cliente no puede borrarla ni reusarla → identidad nueva
+        recuperando = false; return reiniciarCiclo(false);
       }
+      if (!s.exists()) { recuperando = false; borrarSesion(); if (!silencioso) await pausaSplash(); return pedirDetalles(); }
     } catch (e) {
       return errorCarga("No se pudo abrir tu chat: " + (e.code || e.message));
     }
@@ -783,8 +783,11 @@
   function escucharSolicitud() {
     refSolicitud.on("value", (s) => {
       const v0 = s.val();
-      if (!s.exists() || !v0 || typeof v0.estado !== "string") {   // también cuenta como «desapareció» si solo quedan restos sin estado (p. ej. GPS escrito tarde)
-        if (s.exists() && !cerrado) { try { refSolicitud.remove(); } catch (_) { } }
+      if (s.exists() && (!v0 || typeof v0.estado !== "string")) {   // restos sin estado (escritura tardía tras cancelar): se abandona y se empieza con identidad nueva
+        if (cerrado) return;
+        recuperando = false; return reiniciarCiclo(false);
+      }
+      if (!s.exists()) {
         if (cerrado) return;
         /* La solicitud desapareció con el chat abierto (la central la canceló o la limpió): se cierra el ciclo SIN recargar,
            con las escuchas vivas y el chat visible para que el cliente pueda seguir escribiendo. */
