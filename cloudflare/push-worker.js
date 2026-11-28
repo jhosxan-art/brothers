@@ -490,6 +490,26 @@ async function accionClientePrioridad(b, env) {
       Cuerpo: { accion:"difusion", id:"<difusiones/{id}>", desde:0 }  (con sesión de admin). Responde { total, enviados, siguiente } → repetir con desde=siguiente hasta que sea null.
       La foto vive en difusionesFoto/{id} (data URL) y se sirve en GET /img/{id} para que FCM la descargue. */
 const LOTE_DIFUSION = 40;
+const LOTE_CRON = 25;   // el cron comparte el límite de subpeticiones con las demás revisiones
+const URL_CLIENTE = "https://jhosxan-art.github.io/brothers/cliente-app.html";
+/* Un lote de la promoción: destinatarios [desde, desde+tam). Devuelve { total, enviados, fallidos, siguiente } */
+async function enviarLoteDifusion(env, id, d, desde, tam) {
+  const destino = ["restaurantes", "clientes", "todos"].includes(d.destino) ? d.destino : "todos";
+  const vistos = new Set(), dest = [];
+  const agregar = (t, ruta) => { if (typeof t === "string" && t.length > 20 && !vistos.has(t)) { vistos.add(t); dest.push({ t, ruta }); } };
+  if (destino !== "clientes") { const p = (await dbLeer(env, "restaurantesPriv")) || {}; Object.entries(p).forEach(([k, v]) => agregar(v && v.fcmToken, "restaurantesPriv/" + encodeURIComponent(k) + "/fcmToken")); }
+  if (destino !== "restaurantes") { const c = (await dbLeer(env, "clientesPush")) || {}; Object.entries(c).forEach(([k, v]) => agregar(v && v.t, "clientesPush/" + encodeURIComponent(k))); }
+  const lote = dest.slice(desde, desde + tam);
+  const base = URL_BASE ? new URL(URL_BASE).origin : "https://brothers-push.jhosxan.workers.dev";
+  const imagen = d.tieneFoto ? base + "/img/" + id : "";
+  const data = { tipo: "promo", id }; if (typeof d.restauranteUid === "string" && d.restauranteUid) data.r = d.restauranteUid.slice(0, 90);
+  let enviados = 0, fallidos = 0;
+  for (const x of lote) {
+    const r = await enviarFCM(env, x.t, { titulo: recorta(d.titulo, 80), cuerpo: recorta(d.desc || "", 240), canal: "avisos", tag: "promo_" + id, imagen, link: URL_CLIENTE + "?promo=" + encodeURIComponent(id), data });
+    if (r.ok) enviados++; else { fallidos++; if (["UNREGISTERED", "NOT_FOUND"].includes(r.code)) await dbBorrar(env, x.ruta); }
+  }
+  return { total: dest.length, enviados, fallidos, siguiente: desde + tam < dest.length ? desde + tam : null };
+}
 async function accionDifusion(b, idToken, env) {
   const uid = await uidDeSesion(idToken, env);
   if (!uid || !(await esAdmin(uid, env))) return json({ ok: false, error: "No eres administrador" }, 403);
@@ -497,21 +517,29 @@ async function accionDifusion(b, idToken, env) {
   if (!/^[A-Za-z0-9_-]{6,40}$/.test(id)) return json({ ok: false, error: "Id no válido" }, 400);
   const d = await dbLeer(env, "difusiones/" + id);
   if (!d || !d.titulo) return json({ ok: false, error: "La promoción no existe" }, 404);
-  const destino = ["restaurantes", "clientes", "todos"].includes(d.destino) ? d.destino : "todos";
-  const vistos = new Set(), dest = [];
-  const agregar = (t, ruta) => { if (typeof t === "string" && t.length > 20 && !vistos.has(t)) { vistos.add(t); dest.push({ t, ruta }); } };
-  if (destino !== "clientes") { const p = (await dbLeer(env, "restaurantesPriv")) || {}; Object.entries(p).forEach(([k, v]) => agregar(v && v.fcmToken, "restaurantesPriv/" + encodeURIComponent(k) + "/fcmToken")); }
-  if (destino !== "restaurantes") { const c = (await dbLeer(env, "clientesPush")) || {}; Object.entries(c).forEach(([k, v]) => agregar(v && v.t, "clientesPush/" + encodeURIComponent(k))); }
-  const desde = Math.max(0, Number(b.desde) || 0), lote = dest.slice(desde, desde + LOTE_DIFUSION);
-  const base = new URL(req_url_base(env)).origin;
-  const imagen = d.tieneFoto ? base + "/img/" + id : "";
-  let enviados = 0, fallidos = 0;
-  for (const x of lote) {
-    const r = await enviarFCM(env, x.t, { titulo: recorta(d.titulo, 80), cuerpo: recorta(d.desc || "", 240), canal: "avisos", tag: "promo_" + id, imagen, link: "https://jhosxan-art.github.io/brothers/cliente-app.html", data: { tipo: "promo", id } });
-    if (r.ok) enviados++; else { fallidos++; if (["UNREGISTERED", "NOT_FOUND"].includes(r.code)) await dbBorrar(env, x.ruta); }
+  const r = await enviarLoteDifusion(env, id, d, Math.max(0, Number(b.desde) || 0), LOTE_DIFUSION);
+  return json({ ok: true, ...r });
+}
+/* Cron: promociones PROGRAMADAS. Cuando llega su hora pasa a "enviando" y se manda un lote por minuto hasta terminar. */
+async function revisarDifusiones(env) {
+  const q = (e) => "orderBy=" + encodeURIComponent('"estado"') + "&equalTo=" + encodeURIComponent('"' + e + '"');
+  let id = "", d = null;
+  const en = (await dbLeerQ(env, "difusiones", q("enviando"))) || {};
+  if (Object.keys(en).length) { id = Object.keys(en)[0]; d = en[id]; }
+  else {
+    const pr = (await dbLeerQ(env, "difusiones", q("programada"))) || {};
+    const due = Object.entries(pr).filter(([, v]) => v && v.titulo && Number(v.programada) <= Date.now()).sort((x, y) => Number(x[1].programada) - Number(y[1].programada))[0];
+    if (!due) return 0;
+    id = due[0]; d = due[1];
+    await dbEscribir(env, "difusiones/" + id + "/estado", "enviando");
   }
-  const sig = desde + LOTE_DIFUSION < dest.length ? desde + LOTE_DIFUSION : null;
-  return json({ ok: true, total: dest.length, enviados, fallidos, siguiente: sig });
+  if (!d || !/^[A-Za-z0-9_-]{6,40}$/.test(id)) return 0;
+  const r = await enviarLoteDifusion(env, id, d, Math.max(0, Number(d.desde) || 0), LOTE_CRON);
+  await dbEscribir(env, "difusiones/" + id + "/enviados", (Number(d.enviados) || 0) + r.enviados);
+  await dbEscribir(env, "difusiones/" + id + "/total", r.total);
+  if (r.siguiente === null) { await dbEscribir(env, "difusiones/" + id + "/estado", "enviada"); await dbBorrar(env, "difusiones/" + id + "/desde"); }
+  else await dbEscribir(env, "difusiones/" + id + "/desde", r.siguiente);
+  return r.enviados;
 }
 let URL_BASE = "";
 const req_url_base = () => URL_BASE;
@@ -552,6 +580,7 @@ export default {
     ctx.waitUntil(revisarSolicitudesNuevas(env).catch((e) => console.warn("cron solicitudes:", e && e.message ? e.message : e)));
     ctx.waitUntil(revisarOrdenesAdmin(env).catch((e) => console.warn("cron pedidos admin:", e && e.message ? e.message : e)));
     ctx.waitUntil(revisarRestaurantes(env).catch((e) => console.warn("cron restaurantes:", e && e.message ? e.message : e)));
+    ctx.waitUntil(revisarDifusiones(env).catch((e) => console.warn("cron promociones:", e && e.message ? e.message : e)));
   },
   async fetch(req, env) {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
