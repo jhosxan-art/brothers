@@ -2461,7 +2461,7 @@ function renderListaBase() {
       <div class="pc-top">
         <span class="pc-num">#${nAdm + i + 1}</span>
         <div class="pc-datos"><span class="pc-ped">Pedido #${nAdm + i + 1}</span><strong>${escHtml(nombreDe(v))}</strong><small class="pc-sub" id="sub-${t}"></small></div>
-        <div class="pc-total"><small>Factura</small><b id="tot-${t}">—</b></div>
+        <div class="pc-total"><button class="pc-wa" data-acc="wafactura" type="button" aria-label="Enviar la factura otra vez a WhatsApp" style="float:right;margin:-4px -4px 2px 8px;border:0;border-radius:999px;padding:5px 10px;background:#25D366;color:#fff;font-weight:800;font-size:12px">📲 WhatsApp</button><small>Factura</small><b id="tot-${t}">—</b></div>
       </div>
       <div class="pc-botones pc-botones-3">
         <button class="boton-chat" data-acc="chat" type="button">💬 Chat <span class="badge oculto" id="bd-${t}">0</span></button>
@@ -2470,6 +2470,16 @@ function renderListaBase() {
       </div>
     </div>`;
   refrescarTextos();
+}
+
+/* Reenvía la factura a WhatsApp (productos y detalles). Usa la factura vigente del pedido; si no hay, la última enviada desde este aparato. */
+function reenviarFacturaWhatsApp(v) {
+  if (!v) return;
+  let texto = "";
+  try { const f = /^sol_/.test(v.token) || v.esChat ? ChatsEntrantes.facturaFinal(v.token) : null; if (f) texto = Factura.textoDesdeFactura(f, { cliente: nombreDe(v), repartidor: usuario }); } catch (_) {}
+  if (!texto) { try { const g = Factura.waGuardada(v.token); if (g && g.texto) texto = g.texto; } catch (_) {} }
+  if (!texto) return setEstado("Este pedido aún no tiene factura para enviar.", "error");
+  abrirWhatsApp(texto);
 }
 
 /* FASE 2 · Avisar al cliente que el repartidor llegó (manual) */
@@ -2568,6 +2578,7 @@ $("hojaPedidos").onclick = (e) => {
   if (acc === "next") return cambiarCliente(1);
   if (acc === "chat") { if (!(ChatsEntrantes.abrirConv && ChatsEntrantes.abrirConv(v.token))) abrirChat(v); }
   else if (acc === "avisar") avisarLlegada(v);
+  else if (acc === "wafactura") reenviarFacturaWhatsApp(v);
   else if (acc === "entregado") cerrarViaje(v.token, "entregado");
   else if (acc === "cancelar") cerrarViaje(v.token, "cancelado");
   else if (acc === "sub") SubFactura.abrir(v, ctxSub);
@@ -4153,6 +4164,7 @@ const ChatsEntrantes = (() => {
     irA("chats"); abrir(id);
     return true;
   }
+  function facturaFinal(id) { const f = lista[id] && lista[id].facturaFinal; return f && typeof f === "object" ? f : null; }
   function totalFactura(id) {
     const f = lista[id] && lista[id].facturaFinal;
     const n = f ? Number(f.totalFinal != null ? f.totalFinal : f.total) : NaN;
@@ -5461,7 +5473,7 @@ const ChatsEntrantes = (() => {
   }
   Factura.alEnviarChat = (f) => enviarFactura(f);
   Factura.alTerminarChat = () => irA("chats");
-  return { iniciar, detener, refrescarCiudad, disponible, pendientes, alMostrar, activos, abrirSolicitud, publicarGps, pintarMapa, vistaPrevia, marcarConPedido, pintarRutasPendientes, cerrarConversacion, puntos, abrirConv, totalFactura, entregar, cerrarPedido, abierto: () => !!abiertoId };
+  return { iniciar, detener, refrescarCiudad, disponible, pendientes, alMostrar, activos, abrirSolicitud, publicarGps, pintarMapa, vistaPrevia, marcarConPedido, pintarRutasPendientes, cerrarConversacion, puntos, abrirConv, totalFactura, facturaFinal, entregar, cerrarPedido, abierto: () => !!abiertoId };
 })();
 
 function ajustarViewportRep() {

@@ -867,5 +867,33 @@ window.Factura = {
   pintarExtras(); calculateTotal();
   checkAndResetStats(); checkSessionAndLogin(); renderDepositInvoices();
 
+  /* Texto de WhatsApp a partir de una factura ya guardada (facturaFinal): mismos datos y formato que al facturar */
+  function textoDesdeFactura(f, o) {
+      o = o || {}; if (!f) return '';
+      const n = (x) => Number(x) || 0, m = (x) => 'C$ ' + n(x).toFixed(2), SEP = '━━━━━━━━━━';
+      const prods = Array.isArray(f.productos) ? f.productos : [];
+      const sub = r2(f.subtotal != null ? n(f.subtotal) : prods.reduce((t, p) => t + n(p.precio), 0));
+      const extraM = n(f.mandadoExtra), prio = n(f.prioridad), total = r2(f.totalFinal != null ? n(f.totalFinal) : n(f.total));
+      const deliv = r2(total - sub - extraM - prio);
+      const cliente = String(f.cliente || o.cliente || ''), rep = String(o.repartidor || (window.Factura && window.Factura.nombreRepartidor) || '');
+      let t = '🏍️ *BROTHERS DELIVERY*\n';
+      if (cliente) t += 'Cliente: ' + cliente + '\n';
+      if (rep) t += 'Repartidor: ' + rep + '\n';
+      if (f.deposito) t += 'Depósito: SÍ\n';
+      t += '\n*Productos*\n';
+      prods.forEach((p) => { t += '• ' + String(p.nombre) + ' – ' + m(p.precio) + '\n'; });
+      t += '\n' + SEP + '\n';
+      t += 'Productos: ' + m(sub) + '\n';
+      if (deliv > 0) t += 'Delivery: ' + m(deliv) + '\n';
+      if (extraM > 0) t += '➕ Mandado Extra: ' + m(extraM) + '\n';
+      if (prio > 0) t += '⚡ Prioridad: ' + m(prio) + '\n';
+      t += '*TOTAL: ' + m(total) + '*\n';
+      if (f.pedido) t += '*CÓDIGO DE RETIRO: ' + f.pedido + '*\n';
+      t += SEP + '\n\n¡Gracias por pedir con nosotros! 🙌';
+      return t;
+  }
+  function waGuardada(token) { return leerWA().find((x) => x.id === token) || null; }
+  window.Factura.textoDesdeFactura = textoDesdeFactura; window.Factura.waGuardada = waGuardada;
+
   Object.assign(window, { quitarExtra, extraPersonalizado, reenviarFacturaWA, abrirEnlaceExterno, showCustomAlert, closeCustomAlert, closeCustomConfirm, cancelarFactura, cancelarFacturaNueva, cancelarFacturaEditar, cerrarCancelFactura, showStats, hideStats, calculateTotal, toggleExtraErrand, cambiarIvasExtras, pintarIvasExtras, addProductToList, editProduct, deleteProduct, clearDepositInvoices, resetStats, calculateIVA, promptGenerateInvoice, downloadInvoiceImage, closePopup, enviarFacturaWhatsApp, alElegirContacto, reintentarEnvioPedido });
 })();
