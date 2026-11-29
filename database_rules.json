@@ -1388,10 +1388,13 @@
           "motivo": {
             ".validate": "newData.isString() && newData.val().length <= 120"
           },
+          ".read": "auth != null && root.child('restaurantes').child(auth.uid).exists() && (data.parent().child('restauranteUid').val() === auth.uid || data.parent().child('restauranteUid').val().beginsWith(auth.uid + '~'))",
+          "porAdmin": {
+            ".validate": "newData.isBoolean()"
+          },
           "$otro": {
             ".validate": false
-          },
-          ".read": "auth != null && root.child('restaurantes').child(auth.uid).exists() && (data.parent().child('restauranteUid').val() === auth.uid || data.parent().child('restauranteUid').val().beginsWith(auth.uid + '~'))"
+          }
         },
         "retiroRest": {
           ".write": "auth != null && (root.child('admins').child(auth.uid).exists() || (root.child('repartidores').child(auth.uid).exists() && root.child('solicitudes_entrantes').child($solicitudId).child('repartidorUid').val() === auth.uid))",

@@ -2132,6 +2132,12 @@ const SolicitudesAdmin = (() => {
       const b = el("button", "oscuro", "👁 Ver");
       b.type = "button"; b.addEventListener("click", () => abrirVisor(k, PANEL));
       acc.appendChild(b);
+      if ((d.restauranteUid || p.restauranteUid) && !finalizada) {   // la central puede llevar la cocina por el negocio y avisarle por WhatsApp
+        const bc = el("button", "oscuro", "🍔 Cocina");
+        bc.type = "button"; bc.title = "Cocinar / marcar listo por el negocio · tarjeta por WhatsApp";
+        bc.addEventListener("click", () => abrirCocinaCentral(k));
+        acc.appendChild(bc);
+      }
       if (d.negociacion && typeof TarifaAdmin !== "undefined") acc.appendChild(TarifaAdmin.boton(k, d));
       if (!d.repartidorUid && (d.estado === "nuevo" || d.estado == null) && typeof TarifaAdmin !== "undefined") acc.appendChild(TarifaAdmin.botonAsignar(k));
       if (typeof TarifaAdmin !== "undefined" && TarifaAdmin.libre(d)) acc.appendChild(TarifaAdmin.botonCancelar(k));
@@ -2185,6 +2191,58 @@ const SolicitudesAdmin = (() => {
     pintar();
     setTimeout(() => msg(""), 4000);
   }
+
+  /* ---------- CENTRAL HACIÉNDOSE PASAR POR EL RESTAURANTE: cocinando · tiempo · listo · tarjeta por WhatsApp (sin datos del cliente) ---------- */
+  const ESTADO_COCINA = { pendiente: "⏳ Esperando al negocio", aceptado: "✅ Aceptado", preparando: "👨‍🍳 Cocinando", listo: "🛍️ Listo para retirar", rechazado: "⚠️ Rechazado" };
+  function tarjetaNegocio(k, d, prepMin) {
+    const p = d.pedido || {}, items = Array.isArray(p.items) ? p.items : [], SEP = "━━━━━━━━━━";
+    const total = Number(p.subtotal) || items.reduce((a, i) => a + (Number(i.p) || 0) * (Number(i.q) || 1), 0);
+    let t = "🛵 *PEDIDO · BROTHER'S DELIVERYS*\n*Pedido #" + String(k).slice(-5).toUpperCase() + "*\n";
+    if (p.restauranteNombre) t += "🍔 " + p.restauranteNombre + "\n";
+    t += "\n" + SEP + "\n";
+    if (items.length) items.forEach((i) => { t += "• " + (Number(i.q) || 1) + " × " + cortar(i.n, 80) + " – " + dinero((Number(i.p) || 0) * (Number(i.q) || 1)) + "\n"; });
+    else t += "• " + cortar(p.quiere || "Pedido", 120) + "\n";
+    if (p.nota) t += "\n📝 Nota: " + cortar(p.nota, 160) + "\n";
+    t += SEP + "\n*Total productos: " + dinero(total) + "*\n\n";
+    t += "⏱ Tiempo de preparación: " + (Number(prepMin) || 20) + " min\n🛵 Un repartidor de Brother's Deliverys pasará a retirarlo.\n\n_Por favor prepárelo y confirme por este chat. ¡Gracias!_";
+    return t;
+  }
+  async function abrirCocinaCentral(k) {
+    const d = lista[k]; if (!d) return msg("No encuentro ese pedido.", true);
+    const p = d.pedido || {}, ruid = String(d.restauranteUid || p.restauranteUid || ""), base = ruid.split("~")[0];
+    let tel = "", prep = 20;
+    try { tel = (await db.ref("restaurantesPriv/" + base + "/tel").once("value")).val() || ""; } catch (_) {}
+    try { const pm = (await db.ref("restaurantes/" + base + "/prepMin").once("value")).val(); if (Number(pm) >= 5) prep = Number(pm); } catch (_) {}
+    const re = (d.rest && d.rest.estado) || "pendiente", pmAct = d.rest && Number(d.rest.prepMin) >= 5 ? Number(d.rest.prepMin) : prep;
+    const txt = () => tarjetaNegocio(k, d, Number((g("ccPrep") || {}).value) || pmAct);
+    modal(`<h2>🍔 Cocina · ${esc2(cortar(p.restauranteNombre || "Restaurante", 30))}</h2>
+      <p class="ayuda">Pedido #${String(k).slice(-5).toUpperCase()} · ${ESTADO_COCINA[re] || re}${d.rest && d.rest.porAdmin ? " · llevado por la central" : ""}</p>
+      <label>Tiempo de preparación (min)<input id="ccPrep" type="number" inputmode="numeric" min="5" max="120" step="5" value="${pmAct}"></label>
+      <div id="ccMsg" class="estado oculto" role="alert"></div>
+      ${re === "preparando" ? '<button id="ccListo" class="primario" type="button">🛍️ Marcar LISTO para retirar</button><button id="ccTiempo" class="oscuro" type="button">⏱ Cambiar tiempo</button>' : re === "listo" ? '<p class="ayuda">✅ Ya está listo para retirar.</p>' : '<button id="ccCocinar" class="primario" type="button">👨‍🍳 Cocinar (a nombre del negocio)</button>'}
+      <label>Tarjeta para el negocio (sin datos del cliente)</label>
+      <pre id="ccTarjeta" style="white-space:pre-wrap;background:#F3F6F9;border-radius:12px;padding:10px;font:12.5px/1.35 system-ui;max-height:190px;overflow:auto;margin:0"></pre>
+      <button id="ccWa" class="primario" type="button" style="background:#25D366">📲 Enviar por WhatsApp${tel ? " al negocio" : " (elegir contacto)"}</button>
+      <button id="ccCopiar" class="oscuro" type="button">📋 Copiar tarjeta</button>
+      <button id="ccCerrar" class="oscuro" type="button">Cerrar</button>`);
+    const pintar = () => { g("ccTarjeta").textContent = txt(); };
+    const aviso = (t, err) => { const e = g("ccMsg"); e.textContent = t; e.className = "estado " + (err ? "error" : "ok"); };
+    pintar(); g("ccPrep").addEventListener("input", pintar);
+    g("ccCerrar").onclick = () => cerrarModal();
+    g("ccCopiar").onclick = async () => { try { await navigator.clipboard.writeText(txt()); aviso("📋 Tarjeta copiada"); } catch (_) { aviso("No se pudo copiar", true); } };
+    g("ccWa").onclick = () => { const u = "https://wa.me/" + (tel ? tel : "") + "?text=" + encodeURIComponent(txt()); try { window.open(u, "_system"); } catch (_) { location.href = u; } };
+    const cambiar = async (campos, ok) => {
+      const m = Math.max(5, Math.min(120, parseInt(g("ccPrep").value, 10) || prep));
+      const T = firebase.database.ServerValue.TIMESTAMP, upd = {};
+      Object.entries(campos(m, T)).forEach(([c, v]) => { upd[RAIZ + "/" + k + "/rest/" + c] = v; });
+      upd[RAIZ + "/" + k + "/rest/porAdmin"] = true;
+      try { await db.ref().update(upd); cerrarModal(); if (typeof toast === "function") toast(ok); } catch (e) { aviso("No se pudo: " + (e.code || e.message), true); }
+    };
+    if (g("ccCocinar")) g("ccCocinar").onclick = () => cambiar((m, T) => ({ estado: "preparando", prepMin: m, ts: T, aceptadoTs: T }), "👨‍🍳 Cocinando · avisamos al cliente y al repartidor");
+    if (g("ccListo")) g("ccListo").onclick = () => cambiar((m, T) => ({ estado: "listo", ts: T, listoTs: T }), "🛍️ Marcado listo para retirar ✓");
+    if (g("ccTiempo")) g("ccTiempo").onclick = () => cambiar((m, T) => ({ prepMin: m, ts: T }), "⏱ Tiempo actualizado");
+  }
+  const esc2 = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   async function forzarEstadoSolicitud(id, nuevoEstado) {
     const d = lista[id];
