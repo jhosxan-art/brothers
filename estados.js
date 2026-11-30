@@ -23,45 +23,72 @@
 .es-ring{position:absolute;inset:-5px;width:calc(100% + 10px);height:calc(100% + 10px);pointer-events:none;z-index:2}
 .es-ring circle{fill:none;stroke-width:3;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%}
 .es-hay{cursor:pointer;overflow:visible!important}
-.es-v,.es-p{position:fixed;inset:0;z-index:99990;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.es-v,.es-p{position:fixed;inset:0;z-index:99990;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.es-v *,.es-p *{box-sizing:border-box}
+.es-x{appearance:none;-webkit-appearance:none;background:none;border:0;margin:0;padding:0;width:42px;height:42px;flex:none;display:grid;place-items:center;color:inherit;font-size:28px;line-height:1;border-radius:50%;cursor:pointer;font-family:inherit}
+.es-x:active{background:rgba(255,255,255,.2)}.es-x svg{display:block}
 .es-v{background:#000;color:#fff;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:manipulation}
-.es-bars{display:flex;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 0;z-index:3}
-.es-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden}
+.es-bars{display:flex;gap:3px;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 0;z-index:3}
+.es-bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
 .es-bars i b{display:block;height:100%;width:0;background:#fff}
-.es-vh{display:flex;align-items:center;gap:10px;padding:10px 12px;z-index:3}
-.es-vh .es-av{width:38px;height:38px;border-radius:50%;background:#128c7e;display:grid;place-items:center;font-weight:800}
-.es-vh div{flex:1;min-width:0;line-height:1.2}.es-vh b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.es-vh small{opacity:.75;font-size:12px}
-.es-x{background:none;border:0;color:inherit;font-size:24px;line-height:1;padding:6px 10px;cursor:pointer}
+.es-vh{display:flex;align-items:center;gap:8px;padding:6px 10px 6px 2px;z-index:3}
+.es-vh .es-av{width:40px;height:40px;border-radius:50%;flex:none;background:#128c7e;color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+.es-vh .es-vt{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.es-vh .es-nom{font-size:16px;font-weight:600;color:#fff;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.es-vh .es-sub{font-size:12.5px;color:rgba(255,255,255,.78);line-height:1.2;white-space:nowrap}
 .es-vm{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
 .es-box{position:relative;display:flex;max-width:100%;max-height:100%}
 .es-box img,.es-box video{max-width:100vw;max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);display:block;background:#000}
 .es-tach{position:absolute;inset:0;pointer-events:none}.es-tach i{position:absolute;background:#000}
 .es-izq,.es-der{position:absolute;top:0;bottom:0;width:38%;z-index:2}.es-izq{left:0}.es-der{right:0;width:62%}
-.es-cap{padding:6px 16px;text-align:center;font-size:15px;min-height:22px;z-index:3;text-shadow:0 1px 3px #000}
-.es-vf{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:center;z-index:3}
-.es-btn{border:0;border-radius:999px;background:#25d366;color:#06301a;font-weight:800;font-size:15px;padding:12px 22px;cursor:pointer}
+.es-cap{padding:6px 18px;text-align:center;font-size:16px;line-height:1.35;min-height:24px;z-index:3;color:#fff;text-shadow:0 1px 3px #000}
+.es-vf{padding:8px 14px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:center;align-items:center;z-index:3;min-height:60px}
+.es-vf span{font-size:14px;color:#fff}
+.es-btn{appearance:none;-webkit-appearance:none;border:0;border-radius:999px;background:#25d366;color:#05301a;font-family:inherit;font-weight:700;font-size:15px;line-height:1.2;min-height:46px;padding:0 22px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
 .es-btn.sec{background:#e9edef;color:#222}.es-btn.mal{background:#e53935;color:#fff}.es-btn[disabled]{opacity:.5}
 .es-cargando{position:absolute;color:#fff;font-size:14px;opacity:.85}
 .es-hoja{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:5;display:flex;align-items:flex-end}
 .es-hoja>div{width:100%;background:#fff;color:#111;border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:grid;gap:10px}
-.es-hoja p{margin:0 0 4px;font-size:14px;color:#444;text-align:center}
+.es-hoja p{margin:0 0 4px;font-size:14px;color:#444;text-align:center}.es-hoja .es-btn{width:100%}
 .es-p{background:#f0f2f5;color:#111;display:flex;flex-direction:column}
-.es-ph{display:flex;align-items:center;gap:6px;background:#075e54;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 10px}.es-ph b{font-size:17px}
-.es-pc{flex:1;overflow:auto;padding:14px;display:grid;gap:12px;align-content:start}
-.es-card{background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.es-card p{margin:0;font-size:13.5px;color:#444;line-height:1.4}.es-card h4{margin:0 0 8px;font-size:15px}
-.es-slots{display:flex;gap:8px}.es-slots span{flex:1;text-align:center;border-radius:12px;padding:8px 4px;font-size:12px;background:#e7f9ee;color:#0a5a2a;font-weight:700}
-.es-slots span.u{background:#eceff1;color:#555}
-.es-fila{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #eee;font-size:13.5px}.es-fila:first-of-type{border-top:0}
-.es-fila img,.es-fila .es-mini{width:46px;height:46px;border-radius:10px;object-fit:cover;background:#ddd;display:grid;place-items:center;font-size:20px;flex:none}
-.es-fila div{flex:1;min-width:0}.es-fila small{color:#666;display:block}
-.es-prev img,.es-prev video{width:100%;max-height:300px;object-fit:contain;background:#000;border-radius:10px}
-.es-prev input[type=text]{width:100%;box-sizing:border-box;margin:8px 0;padding:11px;border:1px solid #ccd;border-radius:10px;font-size:15px}
-.es-prog{height:8px;background:#dde;border-radius:6px;overflow:hidden;margin:8px 0}.es-prog b{display:block;height:100%;width:0;background:#25d366;transition:width .2s}
-.es-msg{font-size:13px;color:#b00020;min-height:16px}
+.es-ph{display:flex;align-items:center;gap:6px;background:#008069;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 8px 4px;min-height:58px}
+.es-ph .es-tt{flex:1;font-size:19px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.es-pc{flex:1;overflow:auto;padding:0 0 28px;display:block}
+.es-sec{background:#fff;margin-top:8px;padding:4px 0}
+.es-sech{padding:12px 16px 4px;font-size:13.5px;font-weight:700;color:#008069}
+.es-card{background:#fff;border-radius:12px;margin:8px 12px 0;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.es-card p{margin:0;font-size:14px;color:#444;line-height:1.4}.es-card h4{margin:0 0 8px;font-size:15px;color:#008069}
+.es-fila{display:flex;align-items:center;gap:14px;padding:10px 16px;cursor:pointer;border:0}
+.es-fila:active{background:#f0f2f5}
+.es-mini{width:52px;height:52px;border-radius:50%;flex:none;background:#e9edef;display:grid;place-items:center;font-size:22px}
+.es-mini.pub{box-shadow:0 0 0 2px #fff,0 0 0 4.5px #25d366}.es-mini.add{background:#25d366;color:#fff;font-size:32px;font-weight:300}
+.es-ft{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.es-ft b{display:block;font-size:16px;font-weight:600;color:#111;line-height:1.25}
+.es-ft small{display:block;font-size:13.5px;color:#667781;line-height:1.3}
+.es-fila .es-ch{color:#99a3a8;font-size:22px;flex:none}
+.es-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 16px 14px}
+.es-slots span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px;padding:6px;border-radius:12px;background:#e7f9ee;color:#0a5a2a;font-size:13px;font-weight:700;text-align:center;line-height:1.25}
+.es-slots span.u{background:#eceff1;color:#54656f}.es-slots small{font-weight:500;font-size:11.5px}
+.es-vacio{padding:10px 16px 14px;font-size:14px;color:#667781}
+.es-nota{margin:14px 18px 0;font-size:12.5px;color:#667781;line-height:1.45;text-align:center}
+.es-prev{padding:0 16px 14px}
+.es-prev img,.es-prev video{width:100%;max-height:300px;object-fit:contain;background:#000;border-radius:12px;display:block}
+.es-prev input[type=text]{width:100%;margin:10px 0;padding:0 14px;height:46px;border:1px solid #d0d7db;border-radius:12px;font-size:15px;font-family:inherit;background:#fff;color:#111}
+.es-acc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.es-acc .es-btn{width:100%;padding:0 10px}
+.es-prog{height:8px;background:#dde3e6;border-radius:6px;overflow:hidden;margin:8px 0}.es-prog b{display:block;height:100%;width:0;background:#25d366;transition:width .2s}
+.es-msg{font-size:13px;color:#b00020;min-height:16px;line-height:1.35}
 `;
     document.head.appendChild(s);
   }
+
+  /* ---------- Botón «atrás» del celular: cierra solo la ventana de más arriba ---------- */
+  const pila = []; let ignorar = 0, hOn = false;
+  function empujar(fn) {
+    if (!hOn) { hOn = true; window.addEventListener("popstate", () => { if (ignorar > 0) { ignorar--; return; } const f = pila.pop(); if (f) f(); }); }
+    pila.push(fn); try { history.pushState({ es: 1 }, ""); } catch (_) { }
+  }
+  function sacar(fn) { const k = pila.lastIndexOf(fn); if (k < 0) return; pila.splice(k, 1); ignorar++; try { history.back(); } catch (_) { ignorar--; } }
+  const FLECHA = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M19 12H5M11 6l-6 6 6 6"/></svg>';
 
   /* ---------- Estados publicados en vivo (compartido) ---------- */
   const viv = { db: null, lista: [], subs: new Set(), on: false };
@@ -113,17 +140,19 @@
     const db = cfg.db, uid = cfg.auth.currentUser && cfg.auth.currentUser.uid;
     let i = Math.max(0, ini || 0), raf = 0, t0 = 0, dur = FOTO_MS, pausa = false, tPausa = 0, tok = 0, vid = null, fin = false;
     const ov = document.createElement("div"); ov.className = "es-v";
-    ov.innerHTML = `<div class="es-bars"></div><div class="es-vh"><span class="es-av"></span><div><b></b><small></small></div><button class="es-x" type="button" aria-label="Cerrar">✕</button></div>
+    ov.innerHTML = `<div class="es-bars"></div><div class="es-vh"><button class="es-x" type="button" aria-label="Atrás">${FLECHA}</button><span class="es-av"></span><div class="es-vt"><span class="es-nom"></span><span class="es-sub"></span></div></div>
       <div class="es-vm"><span class="es-cargando">Cargando…</span><div class="es-izq"></div><div class="es-der"></div></div><div class="es-cap"></div><div class="es-vf"></div>`;
     document.body.appendChild(ov);
     const bars = $q(ov, ".es-bars"), stage = $q(ov, ".es-vm"), cap = $q(ov, ".es-cap"), pie = $q(ov, ".es-vf");
 
-    function cerrar() { fin = true; cancelAnimationFrame(raf); try { if (vid) vid.pause(); } catch (_) { } ov.remove(); document.removeEventListener("keydown", tecla); notificar(); }
+    const alAtras = () => cerrar(true);
+    function cerrar(porAtras) { if (fin) return; fin = true; cancelAnimationFrame(raf); try { if (vid) vid.pause(); } catch (_) { } ov.remove(); document.removeEventListener("keydown", tecla); if (porAtras !== true) sacar(alAtras); notificar(); }
+    empujar(alAtras);
     function tecla(e) { if (e.key === "Escape") cerrar(); else if (e.key === "ArrowRight") sig(); else if (e.key === "ArrowLeft") ant(); }
     document.addEventListener("keydown", tecla);
     function sig() { if (i < lista.length - 1) { i++; mostrar(); } else cerrar(); }
     function ant() { if (i > 0) { i--; mostrar(); } else mostrar(); }
-    $q(ov, ".es-x").onclick = cerrar; $q(ov, ".es-der").onclick = sig; $q(ov, ".es-izq").onclick = ant;
+    $q(ov, ".es-x").onclick = () => cerrar(); $q(ov, ".es-der").onclick = sig; $q(ov, ".es-izq").onclick = ant;
 
     async function marcar(e) {
       if (!uid || e.aut === uid) return;
@@ -156,11 +185,11 @@
       stage.querySelectorAll(".es-box").forEach((n) => { const v = n.querySelector("video"); if (v) try { v.pause(); } catch (_) { } n.remove(); });
       $q(ov, ".es-cargando").style.display = "";
       $q(ov, ".es-av").textContent = (e.nombre || "?").trim().charAt(0).toUpperCase();
-      $q(ov, ".es-vh b").textContent = e.aut === uid ? "Mi estado" : e.nombre || "Brother’s";
-      $q(ov, ".es-vh small").textContent = hace(e.ts || ahora());
+      $q(ov, ".es-nom").textContent = e.aut === uid ? "Mi estado" : e.nombre || "Brother’s";
+      $q(ov, ".es-sub").textContent = hace(e.ts || ahora());
       cap.textContent = e.texto || "";
       barras();
-      if (e.aut === uid) pie.innerHTML = `<span style="font-size:14px">👁 ${Number(e.vistas) || 0} ${Number(e.vistas) === 1 ? "persona lo vio" : "personas lo vieron"}</span>`;
+      if (e.aut === uid) pie.innerHTML = `<span>👁 ${Number(e.vistas) || 0} ${Number(e.vistas) === 1 ? "persona lo vio" : "personas lo vieron"}</span>`;
       else if (cfg.onAccion) { pie.innerHTML = `<button class="es-btn" type="button">🛒 Comprar o Más Información</button>`; $q(pie, "button").onclick = () => hoja(e); }
       else pie.innerHTML = "";
       let m;
@@ -192,7 +221,7 @@
         const a = ev.target.getAttribute && ev.target.getAttribute("data-a");
         if (!a && ev.target !== h) return;
         h.remove();
-        if (a === "comprar" || a === "info") { cerrar(); cfg.onAccion(a, e); return; }
+        if (a === "comprar" || a === "info") { cerrar(); setTimeout(() => cfg.onAccion(a, e), 60); return; }
         t0 += performance.now() - p0; pausa = false; if (vid) vid.play().catch(() => { });
       };
     }
@@ -305,51 +334,57 @@
     reloj(db);
     const rest = cfg.tipo === "rest";
     const ov = document.createElement("div"); ov.className = "es-p";
-    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Volver">‹</button><b>${rest ? "⚡ VENTAS EXPRÉS" : "💰 QUIERO VENDER"}</b></div>
+    ov.innerHTML = `<div class="es-ph"><button class="es-x es-atras" type="button" aria-label="Atrás">${FLECHA}</button><span class="es-tt">${rest ? "⚡ Ventas Exprés" : "💰 Quiero vender"}</span></div>
       <div class="es-pc">
-        <div class="es-card"><p>Sube <b>fotos o videos (máx. ${MAX_V} s)</b> para vender rápido. Puedes subir <b>3 estados cada 24 horas</b>. Antes de publicarse los revisa el administrador. Los clientes los ven tocando el logo de Brother’s y pueden pedirte más información o comprar.</p></div>
-        <div class="es-card"><h4>Tus 3 espacios</h4><div class="es-slots"></div></div>
-        <div class="es-card es-nuevo">
-          <label class="es-btn" style="display:block;text-align:center">➕ Subir foto o video<input class="es-file" type="file" accept="image/*,video/*" hidden></label>
+        <div class="es-sec es-nuevo">
+          <label class="es-fila es-add"><span class="es-mini add">+</span><div class="es-ft"><b>Añadir a mi estado</b><small>Foto o video de hasta ${MAX_V} segundos</small></div><input class="es-file" type="file" accept="image/*,video/*" hidden></label>
           <div class="es-prev"></div>
         </div>
-        <div class="es-card"><h4>Mis estados</h4><div class="es-mis"><small>Cargando…</small></div></div>
+        <div class="es-sec"><div class="es-sech">Tus 3 espacios (cada 24 horas)</div><div class="es-slots"></div></div>
+        <div class="es-sec"><div class="es-sech">Mis estados</div><div class="es-mis"><div class="es-vacio">Cargando…</div></div></div>
+        <p class="es-nota">El administrador revisa cada estado antes de publicarlo. Los clientes lo ven tocando el logo de Brother’s y pueden pedirte más información o comprar.</p>
       </div>`;
     document.body.appendChild(ov);
-    let slots = {}, pubs = [], pendEstado = {}, cerrado = false, ocupado = false, elegido = null;
+    let slots = {}, pubs = [], pendEstado = {}, cerrado = false, ocupado = false, elegido = null, seqD = 0;
     const slotsRef = db.ref("estadosSlots/" + uid);
     const onSlots = (s) => { slots = s.val() || {}; dibujar(); };
     slotsRef.on("value", onSlots, () => { });
     const unsub = suscribirPub(db, (l) => { pubs = l.filter((e) => e.aut === uid); dibujar(); });
     const tic = setInterval(() => dibujar(), 60000);
-    function cerrar() { if (ocupado && !confirm("Se está preparando tu estado. ¿Salir y cancelar?")) return; cerrado = true; clearInterval(tic); slotsRef.off("value", onSlots); unsub(); ov.remove(); }
-    $q(ov, ".es-x").onclick = cerrar;
+    const alAtras = () => cerrar(true);
+    function cerrar(porAtras) {
+      if (ocupado && !confirm("Se está preparando tu estado. ¿Salir y cancelar?")) { if (porAtras === true) empujar(alAtras); return; }
+      cerrado = true; clearInterval(tic); slotsRef.off("value", onSlots); unsub(); ov.remove(); if (porAtras !== true) sacar(alAtras);
+    }
+    empujar(alAtras);
+    $q(ov, ".es-atras").onclick = () => cerrar();
 
-    const usados = () => ["0", "1", "2"].filter((k) => slots[k] && slots[k].ts > ahora() - DIA);
+    function usados() { return ["0", "1", "2"].filter((k) => slots[k] && slots[k].ts > ahora() - DIA); }
     async function dibujar() {
       if (cerrado) return;
+      const miD = ++seqD;
       const t = ahora(), us = usados();
       $q(ov, ".es-slots").innerHTML = ["0", "1", "2"].map((k) => {
-        const s = slots[k]; return s && s.ts > t - DIA ? `<span class="u">Usado<br>libre en ${falta(s.ts + DIA - t)}</span>` : `<span>Libre ✓</span>`;
+        const s = slots[k]; return s && s.ts > t - DIA ? `<span class="u">Usado<small>libre en ${falta(s.ts + DIA - t)}</small></span>` : `<span>Libre ✓</span>`;
       }).join("");
       const ids = new Set(pubs.map((e) => e.id)); const items = pubs.map((e) => ({ id: e.id, pub: e, ts: e.ts }));
       for (const k of us) { const s = slots[k]; if (!ids.has(s.id)) items.push({ id: s.id, ts: s.ts, slot: k }); }
       await Promise.all(items.filter((x) => !x.pub).map(async (x) => {
         try { const v = (await db.ref("estadosPend/" + x.id).once("value")).val(); pendEstado[x.id] = v ? "pend" : "no"; if (v) x.pend = v; } catch (_) { pendEstado[x.id] = "pend"; }
       }));
-      if (cerrado) return;
+      if (cerrado || miD !== seqD) return;
       items.sort((a, b) => b.ts - a.ts);
       $q(ov, ".es-mis").innerHTML = items.length ? items.map((x, n) => {
         let est, sub = "";
         if (x.pub) { est = "✅ Publicado"; sub = `👁 ${Number(x.pub.vistas) || 0} · se borra en ${falta(x.pub.exp - t)}`; }
         else if (pendEstado[x.id] === "pend") { est = "⏳ En revisión del administrador"; sub = "Aún no es visible para los clientes."; }
         else { est = "❌ No aprobado"; sub = "El administrador no lo aprobó."; }
-        return `<div class="es-fila" data-i="${n}"><span class="es-mini">${x.pub ? (x.pub.k === "video" ? "🎬" : "🖼️") : "⏳"}</span><div><b>${est}</b><small>${esc(sub)}</small></div>${x.pub ? '<span>▶</span>' : ""}</div>`;
-      }).join("") : "<small>Aún no has subido estados.</small>";
+        return `<div class="es-fila" data-i="${n}"><span class="es-mini${x.pub ? " pub" : ""}">${x.pub ? (x.pub.k === "video" ? "🎬" : "🖼️") : (pendEstado[x.id] === "pend" ? "⏳" : "✖")}</span><div class="es-ft"><b>${est}</b><small>${esc(sub)}</small></div>${x.pub ? '<span class="es-ch">›</span>' : ""}</div>`;
+      }).join("") : '<div class="es-vacio">Aún no has subido estados.</div>';
       $q(ov, ".es-mis").querySelectorAll(".es-fila").forEach((f) => {
         const x = items[Number(f.dataset.i)]; if (x && x.pub) f.onclick = () => ver(cfg, pubs.slice(), Math.max(0, pubs.findIndex((e) => e.id === x.id)));
       });
-      const libres = 3 - us.length, b = $q(ov, ".es-nuevo label");
+      const libres = 3 - us.length, b = $q(ov, ".es-add");
       b.style.opacity = libres > 0 ? "" : ".45"; b.style.pointerEvents = libres > 0 ? "" : "none";
     }
 
@@ -362,8 +397,8 @@
       const u = URL.createObjectURL(f);
       prev.innerHTML = `${esVideo ? `<video src="${u}" controls muted playsinline></video>` : `<img src="${u}" alt="">`}
         <input type="text" class="es-txt" maxlength="120" placeholder="Texto o precio (opcional) · Ej. Pizza C$ 150">
-        <div class="es-prog oculto" style="display:none"><b></b></div><div class="es-msg"></div>
-        <button class="es-btn es-env" type="button">📤 Enviar a revisión</button> <button class="es-btn sec es-can" type="button">Quitar</button>`;
+        <div class="es-prog" style="display:none"><b></b></div><div class="es-msg"></div>
+        <div class="es-acc"><button class="es-btn es-env" type="button">📤 Enviar a revisión</button><button class="es-btn sec es-can" type="button">Quitar</button></div>`;
       $q(prev, ".es-can").onclick = () => { prev.innerHTML = ""; elegido = null; };
       $q(prev, ".es-env").onclick = () => enviar();
     };
@@ -408,5 +443,5 @@
     dibujar();
   }
 
-  window.Estados = { panel, anillo, ver, media, tachHtml, esc, falta, hace, ahora, suscribirPub, reloj };
+  window.Estados = { estilos, panel, anillo, ver, media, tachHtml, esc, falta, hace, ahora, suscribirPub, reloj };
 })();

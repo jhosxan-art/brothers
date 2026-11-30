@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   if (!window.Estados) return;
-  const E = window.Estados, esc = E.esc;
+  const E = window.Estados, esc = E.esc; E.estilos();
   let pend = [], primera = true, btn = null, panelEl = null;
 
   const avisar = (t) => { try { toast(t); } catch (_) { } };
@@ -61,7 +61,7 @@
   function abrir() {
     if (panelEl) return;
     panelEl = document.createElement("div"); panelEl.className = "es-p"; panelEl.style.zIndex = 99980;
-    panelEl.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Cerrar">‹</button><b>💰 Estados · VENTAS EXPRÉS</b></div>
+    panelEl.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Atrás">‹</button><span class="es-tt">💰 Estados · Ventas Exprés</span></div>
       <div class="es-pc"><div style="display:flex;gap:8px"><button class="es-btn" data-t="pend" type="button">Por aprobar</button><button class="es-btn sec" data-t="pub" type="button">Publicados</button></div><div class="es-lista"></div></div>`;
     document.body.appendChild(panelEl);
     panelEl.querySelector(".es-x").onclick = cerrar;
@@ -78,10 +78,10 @@
     panelEl.querySelector('[data-t="pub"]').textContent = "Publicados (" + pubs.length + ")";
     const cont = panelEl.querySelector(".es-lista");
     if (pestana === "pend") {
-      cont.innerHTML = pend.length ? '<div class="es-card">' + pend.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "(sin texto)")} · ${p.k === "video" ? (p.dur || 0) + " s" : "foto"} · ${E.hace(p.ts || Date.now())}</small></div><span>›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados por aprobar.</p></div>';
+      cont.innerHTML = pend.length ? '<div class="es-card">' + pend.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div class="es-ft"><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "(sin texto)")} · ${p.k === "video" ? (p.dur || 0) + " s" : "foto"} · ${E.hace(p.ts || Date.now())}</small></div><span class="es-ch">›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados por aprobar.</p></div>';
       cont.querySelectorAll(".es-fila").forEach((f) => f.onclick = () => editor(pend[Number(f.dataset.n)]));
     } else {
-      cont.innerHTML = pubs.length ? '<div class="es-card">' + pubs.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "")} · 👁 ${Number(p.vistas) || 0} · quedan ${E.falta(p.exp - E.ahora())}</small></div><span>›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados publicados.</p></div>';
+      cont.innerHTML = pubs.length ? '<div class="es-card">' + pubs.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div class="es-ft"><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "")} · 👁 ${Number(p.vistas) || 0} · quedan ${E.falta(p.exp - E.ahora())}</small></div><span class="es-ch">›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados publicados.</p></div>';
       cont.querySelectorAll(".es-fila").forEach((f) => f.onclick = () => detalle(pubs[Number(f.dataset.n)]));
     }
   }
@@ -89,7 +89,7 @@
   /* ---------- Detalle de un estado publicado: quién lo vio ---------- */
   async function detalle(p) {
     const ov = document.createElement("div"); ov.className = "es-p"; ov.style.zIndex = 99985;
-    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button">‹</button><b>${esc(p.nombre)}</b></div><div class="es-pc">
+    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Atrás">‹</button><span class="es-tt">${esc(p.nombre)}</span></div><div class="es-pc">
       <div class="es-card"><p>${esc(p.texto || "(sin texto)")}<br>👁 <b>${Number(p.vistas) || 0}</b> vistas · quedan ${E.falta(p.exp - E.ahora())}</p></div>
       <div style="display:flex;gap:8px"><button class="es-btn" data-a="ver" type="button">▶ Ver estado</button><button class="es-btn mal" data-a="del" type="button">🗑 Quitar</button></div>
       <div class="es-card"><h4>Quién lo vio</h4><div class="es-vv"><small>Cargando…</small></div></div></div>`;
@@ -102,7 +102,7 @@
     };
     try {
       const v = (await db.ref("estadosVistas/" + p.id).once("value")).val() || {}, a = Object.values(v).sort((x, y) => (y.ts || 0) - (x.ts || 0));
-      ov.querySelector(".es-vv").innerHTML = a.length ? a.map((x) => `<div class="es-fila"><span class="es-mini">👤</span><div><b>${esc(x.n || "Cliente")}</b><small>${E.hace(x.ts || Date.now())}</small></div></div>`).join("") : "<small>Nadie lo ha visto todavía.</small>";
+      ov.querySelector(".es-vv").innerHTML = a.length ? a.map((x) => `<div class="es-fila"><span class="es-mini">👤</span><div class="es-ft"><b>${esc(x.n || "Cliente")}</b><small>${E.hace(x.ts || Date.now())}</small></div></div>`).join("") : "<small>Nadie lo ha visto todavía.</small>";
     } catch (e) { ov.querySelector(".es-vv").innerHTML = "<small>No se pudo leer (" + esc(e.code || e.message) + ").</small>"; }
   }
 
@@ -110,7 +110,7 @@
   async function editor(p) {
     if (!p) return;
     const ov = document.createElement("div"); ov.className = "es-p"; ov.style.zIndex = 99985; ov.style.background = "#111"; ov.style.color = "#fff";
-    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button">‹</button><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b></div>
+    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Atrás">‹</button><span class="es-tt">${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</span></div>
       <div class="es-pc" style="background:#111;justify-items:center">
         <div style="font-size:13px;opacity:.85;text-align:center">${esc(p.texto || "(sin texto)")}<br>Arrastra sobre la imagen para <b>tachar</b> información no relevante. Toca un recuadro para quitarlo.</div>
         <div class="ed-st" style="position:relative;display:inline-flex;max-width:100%"><span style="color:#fff">Cargando…</span></div>

@@ -3470,6 +3470,68 @@ const RendimientoEquipo = (() => {
   try { rtPleg = JSON.parse(localStorage.getItem(CLAVE_RT) || "{}") || {}; } catch (_) { rtPleg = {}; }
   const guardarRt = () => { try { localStorage.setItem(CLAVE_RT, JSON.stringify(rtPleg)); } catch (_) {} };
 
+  /* ---------- Deudas de DÍAS ANTERIORES (no dependen del periodo mostrado): comisión que falta entregar + transferencias por pagarle ---------- */
+  const atr = {}, DIAS_ATRAS = 45;
+  const diaTxt = (d) => { const x = parse(d); return x ? x.toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "") : d; };
+  function cubierto(uid, dia) {
+    const m = {};
+    Object.entries(entregas[uid] || {}).forEach(([k, v]) => { m[k] = v; });
+    Object.entries(leerLS()[uid] || {}).forEach(([k, v]) => { if (!m[k]) m[k] = v; });
+    Object.entries(ovEnt[uid] || {}).forEach(([k, v]) => { if (v) m[k] = v; else delete m[k]; });
+    return Object.keys(m).some((k) => {
+      const r = m[k]; if (!r || !r.entregado) return false;
+      if (k === "total") return dia <= clave(new Date(Number(r.ts) || Date.now()));
+      const q = k.split("_"); return q.length === 2 && dia >= q[0] && dia <= q[1];
+    });
+  }
+  async function cargarAtrasos(uid, fuerza) {
+    if (typeof db === "undefined") return;
+    const a = atr[uid] || (atr[uid] = { ts: 0, dias: [], tr: [], sig: "" });
+    if (a.cargando || (!fuerza && Date.now() - a.ts < 120000)) return;
+    a.cargando = true;
+    try {
+      const hoy = hoyD(), ayer = clave(suma(hoy, -1)), desde = clave(suma(hoy, -DIAS_ATRAS));
+      const [sc, sb] = await Promise.all([
+        db.ref("contabilidad/" + uid).orderByChild("fecha").startAt(desde).endAt(ayer).once("value"),
+        db.ref("cobrosAdmin/" + uid).orderByKey().startAt(desde).endAt(ayer).once("value")
+      ]);
+      const por = {}; Object.values(sc.val() || {}).forEach((r) => { if (r && r.fecha) (por[r.fecha] = por[r.fecha] || []).push(r); });
+      a.dias = Object.keys(por).sort().map((d) => ({ dia: d, n: por[d].length, monto: calcular(por[d]).entregar }));
+      const cob = sb.val() || {}, pk = [];
+      Object.keys(cob).forEach((d) => Object.entries(cob[d] || {}).forEach(([k, r]) => { if (r && typeof r === "object" && r.metodo === "transferencia" && r.estado !== "cobrado") pk.push(d + "/" + k); }));
+      const sig = pk.sort().join(",");
+      if (!pk.length) { a.tr = []; a.sig = ""; }
+      else if (sig !== a.sig) { a.tr = await EntregasAdmin.pendientesTransf(uid, desde, ayer); a.sig = sig; }
+    } catch (_) { }
+    a.ts = Date.now(); a.cargando = false; pedirPintar();
+  }
+  function resumenAtr(uid) {
+    const a = atr[uid]; if (!a || !a.ts) return { listo: false, com: 0, tr: 0, dias: [], lista: [] };
+    const dias = a.dias.filter((d) => d.monto > 0 && !cubierto(uid, d.dia));
+    return { listo: true, com: r2(dias.reduce((t, d) => t + d.monto, 0)), tr: r2(a.tr.reduce((t, e) => t + num(e.debe != null ? e.debe : e.total), 0)), dias, lista: a.tr };
+  }
+  function htmlAtr(uid) {
+    const r = resumenAtr(uid);
+    if (!r.listo) return '<div class="rd-fila sub"><span>📆 Revisando días anteriores…</span></div>';
+    if (!r.dias.length && !r.lista.length) return '<div style="margin-top:8px;padding:9px 11px;border-radius:12px;background:#e7f9ee;color:#0a5a2a;font-size:13px;font-weight:700">✅ Al día: sin comisión ni transferencias pendientes de días anteriores</div>';
+    const fd = r.dias.map((d) => `<div class="rd-fila"><span>${esc(diaTxt(d.dia))} · ${d.n} pedido${d.n === 1 ? "" : "s"}</span><b>${dinero(d.monto)}</b><button type="button" class="mini" data-rddia="${esc(uid + "|" + d.dia + "|" + d.monto)}">Marcar entregado</button></div>`).join("");
+    const ft = r.lista.map((e) => `<div class="rd-fila"><span>🧾 ${esc(e.codigo)}<small style="display:block;opacity:.75">${esc(e.cliente || "")}${e.dia ? " · " + esc(diaTxt(e.dia)) : ""}</small></span><b>${dinero(e.debe != null ? e.debe : e.total)}</b></div>`).join("");
+    return `<div class="rd-atr" style="margin-top:8px;border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;padding:10px">
+      <b>📆 Pendiente de días anteriores</b>
+      ${r.dias.length ? `<div class="rd-fila fuerte"><span>💵 Te debe comisión y deducciones</span><b>${dinero(r.com)}</b></div>${fd}` : ""}
+      ${r.lista.length ? `<div class="rd-fila fuerte"><span>🏦 Le debes por transferencias</span><b>${dinero(r.tr)}</b></div>${ft}` : ""}
+    </div>`;
+  }
+  async function marcarDia(uid, dia, monto) {
+    const nombre = typeof nombreUid === "function" ? nombreUid(uid) : "el repartidor", k = dia + "_" + dia;
+    if (!confirm("¿Confirmas que " + nombre + " ya entregó " + dinero(monto) + " del " + diaTxt(dia) + "?")) return;
+    const local = { entregado: true, monto: r2(monto), ts: Date.now() };
+    ovEnt[uid] = ovEnt[uid] || {}; ovEnt[uid][k] = local; pintar();
+    try { await db.ref("entregasBrothers/" + uid + "/" + k).set({ entregado: true, monto: r2(monto), ts: firebase.database.ServerValue.TIMESTAMP, por: "admin" }); toast("✅ " + diaTxt(dia) + " de " + nombre + " marcado como entregado."); }
+    catch (err) { guardarLS(uid, k, Object.assign({ local: true }, local)); toast("Marcado solo en este dispositivo (Firebase no permitió guardar)."); }
+    setTimeout(() => { if (ovEnt[uid]) delete ovEnt[uid][k]; pedirPintar(); }, 1500);
+  }
+
   function filaEnt(uid, t, esTotal) {
     if (!uid || esTotal) return `<div class="rd-min-fila ent"><span>💵 Entregar a Brother’s<small>Deducciones fijas + 30 % acumulado</small></span><b>${dinero(t.entregar)}</b></div>`;
     const reg = regEnt(uid), hecha = !!(reg && reg.entregado);
@@ -3515,10 +3577,12 @@ const RendimientoEquipo = (() => {
     const plegada = !!uid && !!rtPleg[uid];
     const cortina = uid ? `<button class="eq-cortina rd-cortina" type="button" data-rdcort="${esc(uid)}" aria-expanded="${plegada ? "false" : "true"}" aria-label="${plegada ? "Expandir" : "Contraer"} la tarjeta de ${esc(titulo)}"><span class="eq-flecha" aria-hidden="true"></span></button>` : "";
     const filaTra = uid ? `<div class="rd-min-fila tra"><span>🏦 Se le debe en transferencias${tr.pag ? `<small>Ya pagado: ${esc(dinero(tr.pag))}</small>` : ""}</span><b>${dinero(tr.pend)}</b></div>` : "";
+    const ra = uid && !esTotal ? resumenAtr(uid) : null;
+    const filaAtr = ra && (ra.com > 0 || ra.tr > 0) ? `<div class="rd-min-fila tra" style="background:#fff3cd"><span>⚠️ Pendiente de días anteriores<small>${ra.com > 0 ? "Te debe " + esc(dinero(ra.com)) : ""}${ra.com > 0 && ra.tr > 0 ? " · " : ""}${ra.tr > 0 ? "Le debes " + esc(dinero(ra.tr)) : ""}</small></span><b>${dinero(ra.com + ra.tr)}</b></div>` : "";
     const regT = uid && !esTotal ? regEnt(uid) : null, verdeT = esVerde(regT);
     return `<div class="rd-tarjeta${esTotal ? " total" : ""}${plegada ? " plegada" : ""}${verdeT ? " entregada" : ""}" data-uid="${esc(uid || "")}">
       <div class="rd-cab">${av}<div><strong>${esc(titulo)}</strong><small>${esc(sub)}</small></div><span class="rd-n" title="Pedidos realizados">${t.n}</span>${cortina}</div>
-      <div class="rd-min">${filaEnt(uid, t, esTotal)}${filaTra}</div>
+      <div class="rd-min">${filaEnt(uid, t, esTotal)}${filaTra}${filaAtr}</div>
       <div class="rd-cuerpo"><div class="rd-cuerpo-in"${plegada ? " inert" : ""}>
         <div class="rd-orig"><div><b>${t.admin}</b><small>🛡️ Admin</small></div><div><b>${t.wa}</b><small>💬 WhatsApp / Factura manual</small></div><div><b>${t.app}</b><small>📱 App Cliente</small></div></div>
         <div class="rd-filas">
@@ -3530,6 +3594,7 @@ const RendimientoEquipo = (() => {
           <div class="rd-fila"><span>70 % neto del repartidor</span><b>${dinero(t.rep70)}</b></div>
         </div>
         ${tr.html}
+        ${uid && !esTotal ? htmlAtr(uid) : ""}
         ${uid ? `<button class="mini pri rd-btn-fac" type="button" data-rdfac="${esc(uid)}">🧾 Ver facturas hechas</button>` : ""}
       </div></div>
     </div>`;
@@ -3539,12 +3604,16 @@ const RendimientoEquipo = (() => {
     const caja = g("rendLista"); if (!caja) return;
     const uids = Object.keys(typeof registrados !== "undefined" ? registrados : {}).sort((a, b) => nombreUid(a).localeCompare(nombreUid(b)));
     if (!uids.length) { caja.innerHTML = '<div class="rd-vacio">Aún no hay repartidores en el equipo.</div>'; return; }
-    const todos = [], tarjetas = uids.map((uid) => {
+    const todos = [], ocultos = [], tarjetas = [];
+    uids.forEach((uid) => {
       const recs = Object.values(datos[uid] || {}); todos.push(...recs);
-      return tarjeta(nombreUid(uid), recs.length ? "Pedidos realizados en el periodo" : "Sin pedidos en el periodo", uid, calcular(recs), false);
+      if (!recs.length) { ocultos.push(uid); return; }   // solo aparecen los repartidores que trabajaron en el periodo
+      tarjetas.push(tarjeta(nombreUid(uid), "Pedidos realizados en el periodo", uid, calcular(recs), false));
     });
     const total = tarjeta("Total del equipo", "Todas las fuentes unificadas", "", calcular(todos), true);
-    caja.innerHTML = total + tarjetas.join("");
+    const vacio = tarjetas.length ? "" : '<div class="rd-vacio">Nadie ha trabajado en este periodo todavía.</div>';
+    const det = ocultos.length ? `<details class="rd-ocultos" style="margin:10px 0"><summary style="cursor:pointer;font-weight:700;font-size:13px">👥 Sin actividad en este periodo (${ocultos.length})</summary>${ocultos.map((u) => { const r = resumenAtr(u), deuda = r.listo && (r.com > 0 || r.tr > 0); return `<div class="rd-fila"><span>${esc(nombreUid(u))}</span><b style="font-size:12px;color:${deuda ? "#b26a00" : "#777"}">${deuda ? "⚠️ " + (r.com > 0 ? "Te debe " + dinero(r.com) : "") + (r.com > 0 && r.tr > 0 ? " · " : "") + (r.tr > 0 ? "Le debes " + dinero(r.tr) : "") : "al día"}</b></div>`; }).join("")}</details>` : "";
+    caja.innerHTML = total + vacio + tarjetas.join("") + det;
     try { aplicarFotosAvatares(); } catch (_) {}
   }
   function pedirPintar() { if (tPintar) return; tPintar = setTimeout(() => { tPintar = null; pintar(); }, 150); }
@@ -3562,6 +3631,7 @@ const RendimientoEquipo = (() => {
     if (sigueHoy && clave(ref) !== clave(hoyD())) { ref = hoyD(); pintarPeriodo(); soltarTodo(); }   // pasó la medianoche: "Hoy" avanza solo
     const uids = Object.keys(registrados);
     uids.forEach(suscribir);
+    uids.forEach((u) => cargarAtrasos(u));
     Object.keys(refs).forEach((u) => { if (uids.indexOf(u) < 0) { try { refs[u].off(); } catch (_) {} delete refs[u]; delete datos[u]; } });
     pedirPintar();
   }
@@ -3571,7 +3641,7 @@ const RendimientoEquipo = (() => {
     refEnt.on("value", (s) => { const v = s.val() || {}; Object.keys(entregas).forEach((u) => delete entregas[u]); Object.assign(entregas, v); pedirPintar(); }, () => { pedirPintar(); });
   }
   function iniciar() { activo = true; escucharEntregas(); sincronizar(); clearInterval(timer); timer = setInterval(sincronizar, 5000); }
-  function detener() { activo = false; clearInterval(timer); soltarTodo(); if (refEnt) { try { refEnt.off(); } catch (_) {} refEnt = null; } Object.keys(entregas).forEach((u) => delete entregas[u]); const c = g("rendLista"); if (c) c.innerHTML = ""; try { EntregasAdmin.limpiar(); } catch (_) {} }
+  function detener() { activo = false; Object.keys(atr).forEach((u) => delete atr[u]); clearInterval(timer); soltarTodo(); if (refEnt) { try { refEnt.off(); } catch (_) {} refEnt = null; } Object.keys(entregas).forEach((u) => delete entregas[u]); const c = g("rendLista"); if (c) c.innerHTML = ""; try { EntregasAdmin.limpiar(); } catch (_) {} }
 
   /* ---------- Selector de periodo (barra con flechas + ventana con calendario) ---------- */
   function pintarPeriodo() {
@@ -3643,6 +3713,8 @@ const RendimientoEquipo = (() => {
       }
       const en = ev.target.closest("[data-rdent]");
       if (en) { alternarEntrega(en.dataset.rdent); return; }
+      const dd = ev.target.closest("[data-rddia]");
+      if (dd) { const q = dd.dataset.rddia.split("|"); marcarDia(q[0], q[1], Number(q[2]) || 0); return; }
       const p = ev.target.closest("[data-tpago]");
       if (p) { try { EntregasAdmin.alternarPago(p.dataset.uid, p.dataset.tpago); } catch (e) { console.warn(e); } return; }
       const f = ev.target.closest("[data-rdfac]");
@@ -4085,7 +4157,11 @@ const EntregasAdmin = (() => {
     }
   }
 
-  return { programar, recalcular, limpiar, resumenTarjeta, abrirBandeja, alternarPago, cargar };
+  async function pendientesTransf(uid, desde, hasta) {
+    const l = (await cargar(uid, desde, hasta)).filter((e) => e.transf && e.estadoPago !== "pagada");
+    return l.map((e) => ({ codigo: e.codigo, cliente: e.cliente, debe: hayNum(e.debe) ? e.debe : e.total, total: e.total, ts: e.ts, dia: e.diaNeg || e.dia || "" }));
+  }
+  return { programar, recalcular, limpiar, resumenTarjeta, abrirBandeja, alternarPago, cargar, pendientesTransf };
 })();
 
 
