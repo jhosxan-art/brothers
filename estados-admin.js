@@ -62,9 +62,10 @@
     if (panelEl) return;
     panelEl = document.createElement("div"); panelEl.className = "es-p"; panelEl.style.zIndex = 99980;
     panelEl.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Atrás">‹</button><span class="es-tt">💰 Estados · Ventas Exprés</span></div>
-      <div class="es-pc"><div style="display:flex;gap:8px"><button class="es-btn" data-t="pend" type="button">Por aprobar</button><button class="es-btn sec" data-t="pub" type="button">Publicados</button></div><div class="es-lista"></div></div>`;
+      <div class="es-pc"><div style="padding:10px 12px 0"><button class="es-btn" data-a="nuevo" type="button" style="width:100%">➕ Subir mi estado (ilimitado, sin revisión)</button></div><div style="display:flex;gap:8px;padding:10px 12px 0"><button class="es-btn" data-t="pend" type="button">Por aprobar</button><button class="es-btn sec" data-t="pub" type="button">Publicados</button></div><div class="es-lista"></div></div>`;
     document.body.appendChild(panelEl);
     panelEl.querySelector(".es-x").onclick = cerrar;
+    panelEl.querySelector('[data-a="nuevo"]').onclick = nuevo;
     panelEl.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { pestana = b.dataset.t; pintarLista(); });
     unsub = E.suscribirPub(db, (l) => { pubs = l.slice().reverse(); if (panelEl) pintarLista(); });
     limpiarVencidos(); pintarLista();
@@ -81,8 +82,56 @@
       cont.innerHTML = pend.length ? '<div class="es-card">' + pend.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div class="es-ft"><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "(sin texto)")} · ${p.k === "video" ? (p.dur || 0) + " s" : "foto"} · ${E.hace(p.ts || Date.now())}</small></div><span class="es-ch">›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados por aprobar.</p></div>';
       cont.querySelectorAll(".es-fila").forEach((f) => f.onclick = () => editor(pend[Number(f.dataset.n)]));
     } else {
-      cont.innerHTML = pubs.length ? '<div class="es-card">' + pubs.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div class="es-ft"><b>${esc(p.nombre)} · ${p.tipo === "rest" ? "Negocio" : "Cliente"}</b><small>${esc(p.texto || "")} · 👁 ${Number(p.vistas) || 0} · quedan ${E.falta(p.exp - E.ahora())}</small></div><span class="es-ch">›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados publicados.</p></div>';
+      cont.innerHTML = pubs.length ? '<div class="es-card">' + pubs.map((p, n) => `<div class="es-fila" data-n="${n}"><span class="es-mini">${p.k === "video" ? "🎬" : "🖼️"}</span><div class="es-ft"><b>${esc(p.nombre)} · ${etiq(p)}</b><small>${esc(p.texto || "")} · 👁 ${Number(p.vistas) || 0} · quedan ${E.falta(p.exp - E.ahora())}</small></div><span class="es-ch">›</span></div>`).join("") + "</div>" : '<div class="es-card"><p>No hay estados publicados.</p></div>';
       cont.querySelectorAll(".es-fila").forEach((f) => f.onclick = () => detalle(pubs[Number(f.dataset.n)]));
+    }
+  }
+
+  const etiq = (p) => (p.aut === (auth.currentUser && auth.currentUser.uid) ? "Admin" : p.tipo === "rest" ? "Negocio" : "Cliente");
+
+  /* ---------- Estado propio del admin: sin límite y sin revisión ---------- */
+  function nuevo() {
+    const uid = auth.currentUser && auth.currentUser.uid; if (!uid) { avisar("Sin sesión."); return; }
+    const ov = document.createElement("div"); ov.className = "es-p"; ov.style.zIndex = 99985;
+    ov.innerHTML = `<div class="es-ph"><button class="es-x" type="button" aria-label="Atrás">${E.FLECHA}</button><span class="es-tt">Nuevo estado · Admin</span></div>
+      <div class="es-pc"><div class="es-sec"><label class="es-fila"><span class="es-mini add">+</span><div class="es-ft"><b>Elegir foto o video</b><small>Hasta 45 s · sin límite de estados · se publica al instante</small></div><input class="es-file" type="file" accept="image/*,video/*" hidden></label><div class="es-prev"></div></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector(".es-x").onclick = () => ov.remove();
+    const prev = ov.querySelector(".es-prev"); let ocupado = false, elegido = null;
+    ov.querySelector(".es-file").onchange = (ev) => {
+      const f = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!f) return;
+      const v = /^video\//.test(f.type); if (!v && !/^image\//.test(f.type)) { avisar("Elige una foto o un video."); return; }
+      elegido = { f, v }; const u = URL.createObjectURL(f);
+      prev.innerHTML = `${v ? `<video src="${u}" controls muted playsinline></video>` : `<img src="${u}" alt="">`}
+        <input type="text" class="es-txt" maxlength="120" placeholder="Texto o precio (opcional)">
+        <div class="es-prog" style="display:none"><b></b></div><div class="es-msg"></div>
+        <div class="es-acc"><button class="es-btn es-env" type="button">📤 Publicar ahora</button><button class="es-btn sec es-can" type="button">Quitar</button></div>`;
+      prev.querySelector(".es-can").onclick = () => { prev.innerHTML = ""; elegido = null; };
+      prev.querySelector(".es-env").onclick = publicar;
+    };
+    async function publicar() {
+      if (ocupado || !elegido) return; ocupado = true;
+      const msg = prev.querySelector(".es-msg"), bar = prev.querySelector(".es-prog"), fill = bar.querySelector("b"), btn = prev.querySelector(".es-env");
+      btn.disabled = true; bar.style.display = ""; msg.style.color = "#555"; msg.textContent = elegido.v ? "Preparando video… no cambies de app." : "Preparando foto…";
+      try {
+        const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), texto = (prev.querySelector(".es-txt").value || "").trim().slice(0, 120), up = {};
+        const pub = { aut: uid, tipo: "rest", nombre: "Brother’s Deliverys", k: elegido.v ? "video" : "foto", dur: 0, ts: Date.now(), exp: Date.now() + 864e5 };
+        if (texto) pub.texto = texto;
+        if (!elegido.v) { fill.style.width = "50%"; up["estadosMedia/" + id] = { k: "foto", d: await E.prepararFoto(elegido.f) }; }
+        else {
+          const r = await E.prepararVideo(elegido.f, (p) => { fill.style.width = Math.round(p * 70) + "%"; });
+          pub.dur = Math.min(46, Math.max(1, r.dur));
+          const full = await E.aDataUrl(r.blob), n = Math.ceil(full.length / E.PEDAZO);
+          if (n > 40) throw new Error("El video quedó muy pesado. Usa uno más corto.");
+          up["estadosMedia/" + id] = { k: "video", mime: r.mime, n };
+          for (let k = 0; k < n; k++) up["estadosChunks/" + id + "/" + k] = full.slice(k * E.PEDAZO, (k + 1) * E.PEDAZO);
+        }
+        up["estadosPub/" + id] = pub;
+        msg.textContent = "Publicando…"; fill.style.width = "90%";
+        await db.ref().update(up);
+        avisar("Estado publicado ✓ (24 h)"); ov.remove(); pestana = "pub"; pintarLista();
+      } catch (e) { msg.style.color = "#b00020"; msg.textContent = (e && e.message) || "No se pudo publicar."; bar.style.display = "none"; btn.disabled = false; }
+      ocupado = false;
     }
   }
 

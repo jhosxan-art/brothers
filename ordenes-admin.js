@@ -3515,12 +3515,25 @@ const RendimientoEquipo = (() => {
     if (!r.listo) return '<div class="rd-fila sub"><span>📆 Revisando días anteriores…</span></div>';
     if (!r.dias.length && !r.lista.length) return '<div style="margin-top:8px;padding:9px 11px;border-radius:12px;background:#e7f9ee;color:#0a5a2a;font-size:13px;font-weight:700">✅ Al día: sin comisión ni transferencias pendientes de días anteriores</div>';
     const fd = r.dias.map((d) => `<div class="rd-fila"><span>${esc(diaTxt(d.dia))} · ${d.n} pedido${d.n === 1 ? "" : "s"}</span><b>${dinero(d.monto)}</b><button type="button" class="mini" data-rddia="${esc(uid + "|" + d.dia + "|" + d.monto)}">Marcar entregado</button></div>`).join("");
-    const ft = r.lista.map((e) => `<div class="rd-fila"><span>🧾 ${esc(e.codigo)}<small style="display:block;opacity:.75">${esc(e.cliente || "")}${e.dia ? " · " + esc(diaTxt(e.dia)) : ""}</small></span><b>${dinero(e.debe != null ? e.debe : e.total)}</b></div>`).join("");
+    const ft = r.lista.map((e) => `<div class="rd-fila"><span>🧾 ${esc(e.codigo)}<small style="display:block;opacity:.75">${esc(e.cliente || "")}${e.dia ? " · " + esc(diaTxt(e.dia)) : ""}</small></span><b>${dinero(e.debe != null ? e.debe : e.total)}</b><button type="button" class="mini" data-rdpag="${esc(uid + "|" + e.k)}">Marcar pagada</button></div>`).join("");
+    const pleg = !!rtAtr[uid];
     return `<div class="rd-atr" style="margin-top:8px;border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;padding:10px">
-      <b>📆 Pendiente de días anteriores</b>
+      <button type="button" data-rdatr="${esc(uid)}" aria-expanded="${pleg ? "false" : "true"}" style="appearance:none;background:none;border:0;padding:0;margin:0;width:100%;display:flex;align-items:center;gap:8px;text-align:left;font:inherit;color:inherit;cursor:pointer"><b style="flex:1;min-width:0">📆 Pendiente de días anteriores<small style="display:block;font-weight:600;opacity:.8">${r.com > 0 ? "Te debe " + esc(dinero(r.com)) : ""}${r.com > 0 && r.tr > 0 ? " · " : ""}${r.tr > 0 ? "Le debes " + esc(dinero(r.tr)) : ""}</small></b><span class="rd-atr-fl" style="font-size:20px;transition:transform .2s;transform:rotate(${pleg ? -90 : 0}deg)">▾</span></button>
+      <div class="rd-atr-cuerpo" style="display:${pleg ? "none" : "block"};margin-top:6px">
       ${r.dias.length ? `<div class="rd-fila fuerte"><span>💵 Te debe comisión y deducciones</span><b>${dinero(r.com)}</b></div>${fd}` : ""}
       ${r.lista.length ? `<div class="rd-fila fuerte"><span>🏦 Le debes por transferencias</span><b>${dinero(r.tr)}</b></div>${ft}` : ""}
+      </div>
     </div>`;
+  }
+  const CLAVE_ATR = "admin_rd_atr";
+  let rtAtr = {};
+  try { rtAtr = JSON.parse(localStorage.getItem(CLAVE_ATR) || "{}") || {}; } catch (_) { rtAtr = {}; }
+  async function pagarAnterior(uid, k) {
+    const a = atr[uid], e = a && a.tr.find((x) => x.k === k); if (!e) return;
+    const nombre = typeof nombreUid === "function" ? nombreUid(uid) : "el repartidor";
+    if (!confirm("¿Marcar como PAGADA la factura " + e.codigo + " (" + dinero(e.debe != null ? e.debe : e.total) + ") de " + nombre + "?\n\nEl repartidor la verá pagada.")) return;
+    let ok = false; try { ok = await EntregasAdmin.marcarPagadaAnterior(uid, k); } catch (_) { }
+    if (ok) { a.tr = a.tr.filter((x) => x.k !== k); a.sig = ""; pedirPintar(); }
   }
   async function marcarDia(uid, dia, monto) {
     const nombre = typeof nombreUid === "function" ? nombreUid(uid) : "el repartidor", k = dia + "_" + dia;
@@ -3713,6 +3726,17 @@ const RendimientoEquipo = (() => {
       }
       const en = ev.target.closest("[data-rdent]");
       if (en) { alternarEntrega(en.dataset.rdent); return; }
+      const ca = ev.target.closest("[data-rdatr]");
+      if (ca) {
+        const u = ca.dataset.rdatr, box = ca.closest(".rd-atr"), cu = box && box.querySelector(".rd-atr-cuerpo"), fl = box && box.querySelector(".rd-atr-fl");
+        const plegar = !(rtAtr[u]); if (plegar) rtAtr[u] = true; else delete rtAtr[u];
+        try { localStorage.setItem(CLAVE_ATR, JSON.stringify(rtAtr)); } catch (_) {}
+        if (cu) cu.style.display = plegar ? "none" : "block"; if (fl) fl.style.transform = "rotate(" + (plegar ? -90 : 0) + "deg)";
+        ca.setAttribute("aria-expanded", plegar ? "false" : "true");
+        return;
+      }
+      const pg = ev.target.closest("[data-rdpag]");
+      if (pg) { const q = pg.dataset.rdpag.split("|"); pagarAnterior(q[0], q.slice(1).join("|")); return; }
       const dd = ev.target.closest("[data-rddia]");
       if (dd) { const q = dd.dataset.rddia.split("|"); marcarDia(q[0], q[1], Number(q[2]) || 0); return; }
       const p = ev.target.closest("[data-tpago]");
@@ -3915,8 +3939,8 @@ const EntregasAdmin = (() => {
   };
   const txtPagada = (uid, e) => { const h = horaPago(uid, e); return "✔ Pagada" + (h ? " · " + h : ""); };
   async function fijarPago(uid, k, aPagada) {
-    const todas = [...(transf[uid] || []), ...(ban && ban.uid === uid ? ban.lista : [])].filter((x) => x.k === k);
-    const e = todas[0]; if (!e) return;
+    const todas = [...(transf[uid] || []), ...(ban && ban.uid === uid ? ban.lista : []), ...(anteriores[uid] || [])].filter((x) => x.k === k);
+    const e = todas[0]; if (!e) return false;
     const estado = aPagada ? "pagada" : "pendiente";
     overlay[uid] = overlay[uid] || {};
     const previo = overlay[uid][k], tsPrev = e.pagoTs || 0, estPrev = e.estadoPago;
@@ -3937,12 +3961,14 @@ const EntregasAdmin = (() => {
       avisar();
       if (ban && ban.detalle === k) abrirDetalle(k);
       toast(aPagada ? `✔ Factura ${e.codigo} marcada como PAGADA (el repartidor la verá pagada)` : `⏳ Factura ${e.codigo} marcada como PENDIENTE`);
+      return true;
     } catch (err) {
       todas.forEach((x) => { x.pagoTs = tsPrev; x.estadoPago = estPrev; });
       if (previo) overlay[uid][k] = previo; else delete overlay[uid][k];
       avisar();
       if (ban && ban.detalle === k) abrirDetalle(k);
       toast("No se pudo guardar el estado: " + (err.message || err));
+      return false;
     }
   }
   function alternarPago(uid, k) {
@@ -4157,11 +4183,14 @@ const EntregasAdmin = (() => {
     }
   }
 
+  const anteriores = {};   // uid → facturas por transferencia de días anteriores (objetos completos, para poder marcarlas pagadas)
+  const marcarPagadaAnterior = (uid, k) => fijarPago(uid, k, true);
   async function pendientesTransf(uid, desde, hasta) {
     const l = (await cargar(uid, desde, hasta)).filter((e) => e.transf && e.estadoPago !== "pagada");
-    return l.map((e) => ({ codigo: e.codigo, cliente: e.cliente, debe: hayNum(e.debe) ? e.debe : e.total, total: e.total, ts: e.ts, dia: e.diaNeg || e.dia || "" }));
+    anteriores[uid] = l;
+    return l.map((e) => ({ k: e.k, codigo: e.codigo, cliente: e.cliente, debe: hayNum(e.debe) ? e.debe : e.total, total: e.total, ts: e.ts, dia: e.diaNeg || e.dia || "" }));
   }
-  return { programar, recalcular, limpiar, resumenTarjeta, abrirBandeja, alternarPago, cargar, pendientesTransf };
+  return { programar, recalcular, limpiar, resumenTarjeta, abrirBandeja, alternarPago, cargar, pendientesTransf, marcarPagadaAnterior };
 })();
 
 

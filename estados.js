@@ -443,5 +443,5 @@
     dibujar();
   }
 
-  window.Estados = { estilos, panel, anillo, ver, media, tachHtml, esc, falta, hace, ahora, suscribirPub, reloj };
+  window.Estados = { estilos, prepararFoto, prepararVideo, aDataUrl, PEDAZO, FLECHA, panel, anillo, ver, media, tachHtml, esc, falta, hace, ahora, suscribirPub, reloj };
 })();
