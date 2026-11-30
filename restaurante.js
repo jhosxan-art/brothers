@@ -61,6 +61,7 @@ function vista(v) {   // login | denegado | app
   $("vistaDenegado").classList.toggle("oculto", v !== "denegado");
   $("vistaApp").classList.toggle("oculto", v !== "app");
   $("btnSalir").classList.toggle("oculto", v === "login");
+  if (v === "login") $("rtNombreBarra").textContent = "Brother’s Deliverys";   // en el inicio de sesión no se muestra el nombre del negocio
   $("btnAbierto").classList.toggle("oculto", v !== "app");
   const s = $("splash"); if (s) s.classList.add("oculto");
 }
@@ -129,18 +130,21 @@ document.addEventListener("pointerdown", () => { if (!sonidoOk) activarSonido();
 
 /* ---------- Sesión ---------- */
 /* Recordar correo y contraseña (solo en este dispositivo) */
-const CRED = "rt_cred";
+const CRED = "rt_cred", DOMINIO = "@brothers.com";   // el negocio escribe solo lo de antes del @
+const correoCompleto = () => { const t = $("email").value.trim(); return t.indexOf("@") >= 0 ? t : (t ? t + DOMINIO : ""); };
+const marcarDominio = () => { const w = $("email").parentNode; if (w) w.classList.toggle("completo", $("email").value.indexOf("@") >= 0); };
 (function () {
   try {
     const g = JSON.parse(localStorage.getItem(CRED) || "null");
-    if (g && g.e) { $("email").value = g.e; try { $("clave").value = atob(g.c || ""); } catch (_) {} $("recordar").checked = true; }
+    if (g && g.e) { $("email").value = String(g.e).replace(new RegExp("@" + DOMINIO.slice(1).replace(".", "\\.") + "$", "i"), ""); try { $("clave").value = atob(g.c || ""); } catch (_) {} $("recordar").checked = true; }
   } catch (_) {}
 })();
+$("email").addEventListener("input", marcarDominio); marcarDominio();
 $("btnVerClave").onclick = () => { const p = $("clave"), ver = p.type === "password"; p.type = ver ? "text" : "password"; $("btnVerClave").textContent = ver ? "🙈" : "👁"; };
 $("formLogin").addEventListener("submit", (e) => e.preventDefault());
 $("btnLogin").onclick = async (ev) => {
   if (ev) ev.preventDefault();
-  const email = $("email").value.trim(), clave = $("clave").value;
+  const email = correoCompleto(), clave = $("clave").value;
   if (!email || !clave) return setMsg("msgLogin", "Escribe tu correo y contraseña.", "error");
   setMsg("msgLogin", "Entrando…"); $("btnLogin").disabled = true;
   try {
@@ -487,6 +491,10 @@ $("rtListaMenu").onclick = async (e) => {
   catch (err) { toast("No se pudo cambiar: " + (err.code || err.message)); }
 };
 $("btnNuevoPlato").onclick = () => formPlato({ cat: catSel === "Todos" ? "Platos" : catSel }, null);
+if ($("btnVentasExpres")) $("btnVentasExpres").onclick = () => {
+  if (!window.Estados) return toast("Los estados no se cargaron. Recarga la página.");
+  window.Estados.panel({ db, auth, tipo: "rest", nombre: () => (perfil && perfil.nombre) || "Negocio", toast });
+};
 if ($("btnEscanearMenu")) $("btnEscanearMenu").onclick = () => {
   if (!window.MenuScan) return toast("El escáner no se cargó. Recarga la página.");
   window.MenuScan.abrir({ db, mid, getMenu: () => menu, listaCats, TS, toast, modal, cerrarModal, esc });

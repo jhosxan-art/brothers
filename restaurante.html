@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="restaurante.css?v=2026112713">
+  <link rel="stylesheet" href="restaurante.css?v=2026112902">
 </head>
 <body class="restaurante">
 
@@ -35,19 +35,14 @@
     <section id="vistaLogin" class="acciones rt-login">
       <div class="rt-login-marca">
         <img src="logo.png" alt="Brother’s Deliverys" onerror="this.onerror=null;this.src='icon-192.png'">
-        <h1>Panel del restaurante</h1>
-        <p>Entra con el correo y la contraseña que te dio la central.</p>
+        <p>Inicia sesión con tu usuario y contraseña de la central.</p>
       </div>
       <form id="formLogin" class="rt-login-caja" autocomplete="on" novalidate>
-        <label>Correo
-          <input id="email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="negocio@correo.com">
-        </label>
-        <label>Contraseña
-          <span class="rt-clave"><input id="clave" name="password" type="password" autocomplete="current-password" placeholder="Tu contraseña"><button id="btnVerClave" type="button" aria-label="Mostrar contraseña">👁</button></span>
-        </label>
-        <label class="rt-recordar"><input id="recordar" type="checkbox" checked> <span>Recordar mi correo y contraseña en este dispositivo</span></label>
+        <span class="rt-correo"><input id="email" name="email" type="text" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Correo" aria-label="Correo (solo escribe lo de antes del @)"><b id="rtDominio">@brothers.com</b></span>
+        <span class="rt-clave"><input id="clave" name="password" type="password" autocomplete="current-password" placeholder="Contraseña" aria-label="Contraseña"><button id="btnVerClave" type="button" aria-label="Mostrar contraseña">👁</button></span>
         <div id="msgLogin" class="estado oculto" role="alert"></div>
-        <button id="btnLogin" class="primario" type="submit">Entrar</button>
+        <button id="btnLogin" class="primario" type="submit">Iniciar sesión</button>
+        <label class="rt-recordar"><input id="recordar" type="checkbox" checked> <span>Recordar mis datos en este dispositivo</span></label>
       </form>
     </section>
   </main>
@@ -78,6 +73,7 @@
         <h2>Pedidos</h2>
         <span id="rtCuenta" class="rt-cuenta">0</span>
       </div>
+      <button id="btnVentasExpres" type="button" style="display:block;width:calc(100% - 24px);margin:8px 12px;border:0;border-radius:14px;padding:13px;font-size:16px;font-weight:800;background:linear-gradient(90deg,#25d366,#128c7e);color:#fff;cursor:pointer">⚡ VENTAS EXPRÉS · sube tus estados</button>
       <div class="rt-filtros" id="rtFiltros" role="tablist">
         <button class="on" type="button" data-f="nuevo">Nuevos <span class="rt-n" id="rtN_nuevo">0</span></button>
         <button type="button" data-f="curso">En curso <span class="rt-n" id="rtN_curso">0</span></button>
@@ -174,6 +170,7 @@
   <script src="apk-version.js"></script>
   <script src="actualizacion-apk.js?v=1"></script>
   <script src="menu-scan.js?v=1"></script>
-  <script src="restaurante.js?v=2026112801"></script>
+  <script src="estados.js?v=2026112903"></script>
+  <script src="restaurante.js?v=2026112903"></script>
 </body>
 </html>

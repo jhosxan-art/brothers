@@ -151,18 +151,22 @@ body.restaurante .toast-admin.oculto { display: none; }
 
 .splash-logo{width:min(72vw,280px);height:auto;display:block;margin:0 auto 10px}
 .barra-marca .insignia{width:44px;height:44px;border-radius:12px;object-fit:cover}
-.rt-login{max-width:440px;margin:0 auto;display:grid;gap:14px;padding:18px 16px 28px}
-.rt-login-marca{text-align:center;display:grid;gap:6px;justify-items:center}
-.rt-login-marca img{width:min(62vw,220px);height:auto}
-.rt-login-marca h1{margin:4px 0 0;font-size:22px}
-.rt-login-marca p{margin:0;color:var(--texto2);font-size:14px}
-.rt-login-caja{display:grid;gap:12px;background:#fff;border:1px solid var(--linea);border-radius:20px;padding:16px;box-shadow:0 6px 24px rgba(15,23,32,.08)}
-.rt-login-caja label{display:grid;gap:6px;font-weight:700;font-size:13px}
-.rt-login-caja input[type=email],.rt-login-caja input[type=password],.rt-login-caja input[type=text]{height:50px;border:1.5px solid var(--linea);border-radius:14px;padding:0 14px;font-size:16px;width:100%;box-sizing:border-box}
+.rt-login{max-width:400px;margin:0 auto;display:grid;gap:12px;padding:22px 16px 28px}
+.rt-login-marca{text-align:center;display:grid;gap:8px;justify-items:center}
+.rt-login-marca img{width:84px;height:84px;object-fit:contain;border-radius:50%}
+.rt-login-marca p{margin:0;color:var(--texto2);font-size:14px;max-width:280px}
+.rt-login-caja{display:grid;gap:10px;background:#fff;border:0;border-radius:10px;padding:14px;box-shadow:0 2px 4px rgba(0,0,0,.1),0 8px 16px rgba(0,0,0,.1)}
+.rt-login-caja input[type=email],.rt-login-caja input[type=password],.rt-login-caja input[type=text]{height:52px;border:1px solid #dddfe2;border-radius:8px;padding:0 14px;font-size:17px;width:100%;box-sizing:border-box;background:#fff}
+.rt-login-caja input:focus{outline:2px solid #3DB8F5;border-color:#3DB8F5}
+.rt-correo{position:relative;display:block}.rt-correo input{padding-right:128px!important}
+.rt-correo b{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:14px;font-weight:700;color:#8a949e;pointer-events:none}.rt-correo.completo b{display:none}.rt-correo.completo input{padding-right:14px!important}
 .rt-clave{position:relative;display:block}.rt-clave input{padding-right:52px!important}
-.rt-clave button{position:absolute;right:4px;top:4px;width:42px;height:42px;border:0;background:none;font-size:20px}
-.rt-login-caja label.rt-recordar{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;color:var(--texto2)}
-.rt-recordar input{width:20px;height:20px;flex:none}
+.rt-clave button{position:absolute;right:4px;top:5px;width:42px;height:42px;border:0;background:none;font-size:20px}
+.rt-login-caja .primario{height:50px;border-radius:8px;font-size:18px;font-weight:800;background:#1B9BF0;color:#fff;border:0}
+.rt-login-caja label.rt-recordar{display:flex;align-items:center;gap:8px;font-weight:600;font-size:12.5px;color:var(--texto2);justify-content:center;margin-top:2px}
+.rt-recordar input{width:18px;height:18px;flex:none}
+.barra-marca .titulo strong,.barra-marca .titulo small{color:#fff}
+
 .rt-horario{display:grid;gap:8px;margin:6px 0;padding:12px;border:1px solid var(--linea);border-radius:14px;background:#fff}
 .rt-horario small{color:var(--texto2);font-size:12px}
 .rt-hd{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--linea)}

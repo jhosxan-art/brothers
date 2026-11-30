@@ -3884,7 +3884,7 @@ const ChatsEntrantes = (() => {
 
   const termino = (d) => !!d && (d.estado === "entregado" || d.estado === "cancelado");
   const omitida = (d) => !!(d && d.omitidoPor && uidActual && d.omitidoPor[uidActual]);
-  const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !termino(d) && !omitida(d) && CiudadRep.visible(d);
+  const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !(d.pedido && d.pedido.consulta) && !termino(d) && !omitida(d) && CiudadRep.visible(d);
   const mio = (d) => !!d && typeof d === "object" && !!uidActual && d.repartidorUid === uidActual && !termino(d);
   const sinLeerTotal = () => Object.keys(sinLeer).reduce((t, k) => t + (mio(lista[k]) ? sinLeer[k] : 0), 0);
   const disponible = (id) => !cargada || libre(lista[id]);   // antes de cargar la lista no se asume nada (no se borra ningún push)

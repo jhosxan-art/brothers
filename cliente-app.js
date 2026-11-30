@@ -218,6 +218,7 @@
   /* ---------- Textos de búsqueda según el servicio (pickup → conductor) ---------- */
   const esPickup = () => !!pedidoActual && pedidoActual.servicio === "pickup";
   function textoBusqueda() {
+    if (pedidoActual && pedidoActual.consulta) return { titulo: "Un asesor te atenderá", sub: "Esperando asesor…", espera: "Esperando asesor…", quien: "asesor" };
     return esPickup()
       ? { titulo: "Buscando un conductor para tu pickup", sub: "Buscando conductor…", espera: "Esperando conductor…", quien: "conductor" }
       : { titulo: "Buscando un repartidor para tu pedido", sub: "Buscando repartidor…", espera: "Esperando repartidor…", quien: "repartidor" };
@@ -464,6 +465,7 @@
     }
 
     escucharHorario();
+    try { iniciarEstados(); } catch (_) { }
     iniciarCiudad();
     iniciarUbicacion();
 
@@ -1160,7 +1162,7 @@
   const CLAVE_HISTORIAL = "brothers_historial_chat";
   const CADUCA_CONVO_MS = 12 * 3600 * 1000;
   const MAX_LOG = 80;
-  const SERVICIOS = ["enviar", "retirar", "comida", "mandado", "pickup"];
+  const SERVICIOS = ["enviar", "retirar", "comida", "mandado", "pickup", "consulta", "compraexp"];
 
   const okLL = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180;
   const redondear = (n) => Math.round(n * 1e6) / 1e6;
@@ -1582,7 +1584,9 @@
     }
     const contacto = limpiarNombre(p.contacto).slice(0, 80);
     if (contacto.length >= 2) o.contacto = contacto;
-    const est = estimarTarifa(o);
+    if (p.estadoId) { o.estadoId = String(p.estadoId).slice(0, 40); o.ventaExpres = true; }
+    if (p.consulta) o.consulta = true;
+    const est = p.consulta ? null : estimarTarifa(o);
     if (est) { o.kmEstimado = est.km; o.tarifaEstimada = est.tarifa; }
     return o;
   }
@@ -1605,7 +1609,9 @@
     if (pedido.tarifaEstimada) {
       if (!(await di(id, "💰 Tarifa estimada" + (pedido.entreCiudades ? " (" + nombreCiudad(pedido.ciudadOrigen) + " → " + nombreCiudad(pedido.ciudadDestino) + ")" : "") + ": C$ " + pedido.tarifaEstimada + " · ~" + pedido.kmEstimado + " km. El repartidor confirma el precio final contigo."))) return;
     }
-    if (!(await di(id, pedido.servicio === "pickup"
+    if (!(await di(id, pedido.consulta
+      ? "✅ ¡Listo! Un asesor de Brother’s Deliverys te responderá por este chat."
+      : pedido.servicio === "pickup"
       ? "✅ ¡Listo! Ya tengo todo. Buscando un conductor para tu pickup…"
       : "✅ ¡Listo! Ya tengo todo. Buscando un repartidor para tu pedido…"))) return;
     try {
@@ -2141,7 +2147,35 @@
     });
   }
 
-  const FLUJOS = { enviar: flujoEnviar, retirar: flujoRetirar, comida: flujoComida, mandado: flujoMandado, pickup: flujoPickup };
+  /* ---------- VENTAS EXPRÉS: «Más información» (chat con el admin) y «Comprar» (pedido) desde un estado ---------- */
+  async function flujoConsulta(id) {
+    const v = datos.v, e = v.estado || {};
+    if (!v.pregunta) {
+      if (!(await di(id, "💬 Escribe qué quieres saber de «" + (e.texto || "este producto") + "» (" + (e.nombre || "vendedor") + "). Un asesor de Brother’s te responde por aquí antes de que pidas.", "q1"))) return;
+      const t = await pedirTexto(id, "Tu pregunta", 2, "Escribe tu pregunta (mínimo 2 letras).", 300);
+      if (!vivo(id)) return;
+      guardar("pregunta", t);
+    }
+    await finalizar(id, { servicio: "mandado", tipo: "compra", consulta: true, estadoId: e.id, quiere: ("💬 Consulta · " + (e.nombre || "") + (e.texto ? " · " + e.texto : "") + ": " + v.pregunta).slice(0, 1000), origen: String(e.nombre || "Venta exprés").slice(0, 100), modo: "recibe", destino: { tipo: "direccion", texto: "Consulta (sin entrega)" } });
+  }
+  async function flujoCompraExpres(id) {
+    const v = datos.v, e = v.estado || {};
+    if (!v.quiere) {
+      if (!(await di(id, "🛒 ¡Excelente! Vas a comprar «" + (e.texto || "este producto") + "» de " + (e.nombre || "el vendedor") + ". Cuéntame cuántos quieres y cualquier detalle (talla, color, sabor…).", "c1"))) return;
+      const t = await pedirTexto(id, "Ej. 2 unidades", 2, "Cuéntame qué quieres (mínimo 2 letras).", 300);
+      if (!vivo(id)) return;
+      guardar("quiere", t);
+    }
+    if (!v.destino) {
+      const g = await obtenerGps(id);
+      if (!g || !vivo(id)) return;
+      guardar("destino", lugarDeGps(g));
+    }
+    if (!(await di(id, "Brother’s confirmará el precio y coordinará tu entrega por el chat.", "c2"))) return;
+    await finalizar(id, { servicio: "mandado", tipo: "compra", estadoId: e.id, quiere: ("🛍️ VENTA EXPRÉS · " + (e.nombre || "") + (e.texto ? " · " + e.texto : "") + " → " + v.quiere).slice(0, 1000), origen: String(e.nombre || "Venta exprés").slice(0, 100), modo: "recibe", destino: v.destino });
+  }
+
+  const FLUJOS = { enviar: flujoEnviar, retirar: flujoRetirar, comida: flujoComida, mandado: flujoMandado, pickup: flujoPickup, consulta: flujoConsulta, compraexp: flujoCompraExpres };
 
   function ejecutarFlujo(id, clave) {
     FLUJOS[clave](id).catch(() => {
@@ -2218,6 +2252,23 @@
   document.querySelectorAll("#menuInicio [data-servicio]").forEach((b) => b.addEventListener("click", () => {
     iniciarFlujo(b.dataset.servicio, b.dataset.etiqueta || b.textContent.trim());
   }));
+
+  /* ---------- VENTAS EXPRÉS: estados (círculo en el logo) y «QUIERO VENDER» ---------- */
+  const cfgEstados = () => ({ db, auth, tipo: "cli", nombre: () => (perfil && perfil.nombre) || "Cliente", toast: toastNeg, onAccion: accionEstado });
+  function accionEstado(tipo, e) {
+    if (cerradoServicio) { toastNeg("⛔ " + mensajeFuera()); return; }
+    if (!$("vPedido") || $("vPedido").classList.contains("oculto")) { toastNeg("Termina o cancela tu pedido actual para continuar."); return; }
+    const est = { id: e.id, nombre: String(e.nombre || "").slice(0, 60), texto: String(e.texto || "").slice(0, 120) };
+    iniciarFlujo(tipo === "comprar" ? "compraexp" : "consulta", tipo === "comprar" ? "🛒 Comprar · " + est.nombre : "💬 Más información · " + est.nombre, { estado: est });
+  }
+  function iniciarEstados() {
+    if (!window.Estados || iniciarEstados.hecho) return;
+    iniciarEstados.hecho = true;
+    const av = document.querySelector("#vPedido .wa-inicio-barra .wa-avatar");
+    if (av) window.Estados.anillo(Object.assign(cfgEstados(), { el: av }));
+    const b = $("btnQuieroVender");
+    if (b) b.addEventListener("click", () => window.Estados.panel(cfgEstados()));
+  }
   /* «Atrás»: pide confirmación antes de borrar los datos del pedido. */
   function cerrarAvisoReiniciar() { $("modalReiniciar").classList.add("oculto"); }
   function abrirAvisoReiniciar() {
