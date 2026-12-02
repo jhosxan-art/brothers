@@ -4451,7 +4451,31 @@ const TarifaAdmin = (() => {
     if (a === "enviarmsg") return enviarMensaje();
     if (a === "cancelarped") return cancelarPedido(abierto);
   }
+  /* Ventana de ofertas/asignar: compacta y con scroll táctil (en el celular salía enorme y no se podía deslizar para elegir repartidor) */
+  function inyectarCss() {
+    if (document.getElementById("ngFix")) return;
+    const st = document.createElement("style"); st.id = "ngFix";
+    st.textContent = `
+#modalAdmin{overflow:hidden}
+#modalAdmin #modalCaja{max-height:90vh;max-height:90dvh;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:12px!important;width:min(480px,95vw)!important;box-sizing:border-box}
+#modalCaja .ng{display:flex;flex-direction:column;gap:8px;font-size:14px;min-width:0}
+#modalCaja .ng-cab{gap:8px}#modalCaja .ng-av{width:34px!important;height:34px!important;font-size:15px!important;flex:none}
+#modalCaja .ng-t b{font-size:15px}#modalCaja .ng-t small{font-size:12px}
+#modalCaja .ng-x{width:34px;height:34px;padding:0;font-size:16px;flex:none}
+#modalCaja .ng-ped{font-size:13px;line-height:1.3;max-height:3.9em;overflow:hidden;padding:6px 10px}
+#modalCaja .ng-hero{padding:7px 12px!important;margin:0!important}#modalCaja .ng-hero span{font-size:12.5px}#modalCaja .ng-hero b{font-size:17px}
+#modalCaja .ng-tabs{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#modalCaja .ng-tab{padding:6px 9px!important;font-size:12.5px!important;white-space:nowrap;flex:1 0 auto}
+#modalCaja .ng-reps{display:grid!important;grid-template-columns:1fr 1fr;gap:6px;max-height:none}
+#modalCaja .ng-rep{padding:8px 10px!important;min-height:0!important;font-size:14px;text-align:left;display:flex;flex-direction:column;gap:2px}
+#modalCaja .ng-rep b{font-size:14px}#modalCaja .ng-rep small{font-size:11.5px}
+#modalCaja .ng-fila input,#modalCaja .ng textarea{font-size:16px}
+#modalCaja .ng-pie{position:sticky;bottom:-12px;background:#fff;padding:8px 0 2px;display:flex;gap:8px;z-index:2}
+#modalCaja .ng-pie button{flex:1;padding:9px 10px;font-size:14px}`;
+    document.head.appendChild(st);
+  }
   function iniciar() {
+    inyectarCss();
     detener();
     ref = db.ref(RAIZ).limitToLast(60);
     ref.on("value", (s) => { sol = Object.assign({}, extraVal, s.val() || {}); if (abierto != null) pintar(); }, () => { sol = Object.assign({}, extraVal); });
