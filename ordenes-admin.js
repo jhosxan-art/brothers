@@ -4272,6 +4272,7 @@ const TarifaAdmin = (() => {
     "🙏 Por el momento no estamos atendiendo. Disculpa las molestias."
   ];
   let sol = {}, reps = {}, ref = null, refR = null, abierto = null, modo = "ofertas", F = { sel: "" };
+  const extra = {}, extraVal = {};
   let tmp = { prop: "", msg: "", precio: "", editado: false };
 
   const ofertasDe = (d) => Object.entries((d && d.negociacion && d.negociacion.ofertas) || {}).filter(([, o]) => o && Number(o.monto) > 0).sort((a, b) => a[1].monto - b[1].monto);
@@ -4300,6 +4301,7 @@ const TarifaAdmin = (() => {
 
   /* ---------- Cancelar pedido ---------- */
   async function cancelarPedido(id) {
+    await asegurar(id);
     const d = sol[id];
     if (!d || !libre(d)) return toast("Este pedido ya no está disponible.");
     const porTarifa = rechazada(d), nom = String(d.nombre || "Cliente").slice(0, 30);
@@ -4452,19 +4454,34 @@ const TarifaAdmin = (() => {
   function iniciar() {
     detener();
     ref = db.ref(RAIZ).limitToLast(60);
-    ref.on("value", (s) => { sol = s.val() || {}; if (abierto != null) pintar(); }, () => { sol = {}; });
+    ref.on("value", (s) => { sol = Object.assign({}, extraVal, s.val() || {}); if (abierto != null) pintar(); }, () => { sol = Object.assign({}, extraVal); });
     refR = db.ref("repartidores");
     refR.on("value", (s) => { const v = s.val(); reps = v && typeof v === "object" ? v : {}; if (abierto != null && modo === "asignar") pintar(); }, () => { reps = {}; });
   }
   function detener() {
     if (ref) { ref.off(); ref = null; }
     if (refR) { refR.off(); refR = null; }
+    Object.keys(extra).forEach((k) => { try { extra[k].off(); } catch (_) { } delete extra[k]; delete extraVal[k]; });
     sol = {}; reps = {};
   }
   try { APP.auth().onAuthStateChanged((u) => { if (u) iniciar(); else detener(); }); } catch (_) {}
 
-  function abrir(id, m) {
-    if (!sol[id]) return toast("Solicitud no disponible todavía.");
+  /* La lista de arriba solo carga las últimas 60 por clave; un pedido más viejo que sigue en pantalla no estaba en `sol` y no se podía cancelar ni asignar.
+     Si falta, se pide directo y se queda escuchando (extra). */
+  async function asegurar(id) {
+    if (sol[id]) return true;
+    try {
+      const x = await db.ref(RAIZ + "/" + id).once("value"); if (!x.exists()) return false;
+      extraVal[id] = x.val(); sol[id] = x.val();
+      if (!extra[id]) {
+        extra[id] = db.ref(RAIZ + "/" + id);
+        extra[id].on("value", (y) => { if (y.exists()) { extraVal[id] = y.val(); sol[id] = y.val(); } else { delete extraVal[id]; delete sol[id]; } if (abierto === id) pintar(); }, () => { });
+      }
+      return true;
+    } catch (_) { return false; }
+  }
+  async function abrir(id, m) {
+    if (!(await asegurar(id))) return toast("Solicitud no disponible todavía.");
     abierto = id; modo = m || (ofertasDe(sol[id]).length ? "ofertas" : "proponer"); F = { sel: "" }; tmp = { prop: "", msg: "", precio: "", editado: false };
     modal(""); pintar();
   }

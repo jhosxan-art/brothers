@@ -2038,6 +2038,22 @@
           }
         }
       }
+    },
+    "clientesPushSol": {
+      "$sid": {
+        ".read": false,
+        ".write": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && $sid.matches(/^sol_[A-Za-z0-9_-]{8,64}$/)",
+        ".validate": "newData.hasChildren(['t','ts'])",
+        "t": {
+          ".validate": "newData.isString() && newData.val().length >= 20 && newData.val().length <= 4096"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "$otro": {
+          ".validate": false
+        }
+      }
     }
   }
 }

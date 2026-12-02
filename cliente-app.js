@@ -573,7 +573,7 @@
       vista("vCarga");
     }
 
-    if (!perfil.solicitudId) {
+    if (!/^sol_[A-Za-z0-9_-]{8,64}$/.test(perfil.solicitudId || "")) {   // formato que exigen las reglas (un respaldo antiguo podía traer otro)
       perfil.solicitudId = "sol_" + perfil.id;
       guardarPerfil(perfil);
     }
@@ -591,8 +591,14 @@
       }
       if (!s.exists()) { recuperando = false; borrarSesion(); if (!silencioso) await pausaSplash(); return pedirDetalles(); }
     } catch (e) {
+      if (e && e.code === "PERMISSION_DENIED" && !abrirChat.reintento) {   // chat ajeno/antiguo que esta sesión no puede leer → identidad nueva (una sola vez)
+        abrirChat.reintento = true; recuperando = false;
+        return reiniciarCiclo(false);
+      }
       return errorCarga("No se pudo abrir tu chat: " + (e.code || e.message));
     }
+    abrirChat.reintento = false;
+    try { window.__enlazarPush && window.__enlazarPush(); } catch (_) { }
     entrarAlChat();
   }
 
@@ -831,7 +837,7 @@
       asignado = ahoraAsignado;
       if (ahoraAsignado) enviarResumenAlChat();
 
-      if (ahoraAsignado && d.llegadaTs) avisarCerca();
+      if (ahoraAsignado && d.llegadaTs) { if (d.llegadaPor === "manual" && d.llegadaTs !== ultLlegada) { ultLlegada = d.llegadaTs; if (!primerSnapshot) avisarLlegada(); } avisarCerca(); }
       primerSnapshot = false;
     }, (e) => mostrarError("Se perdió la conexión con tu chat: " + (e.code || e.message)));
   }
@@ -2502,6 +2508,17 @@
     }, () => { });
   }
 
+  let ultLlegada = null;
+  /* El repartidor tocó «Avisar»: voz «SU PEDIDO HA LLEGADO» con la app abierta (cerrada: la dice el push con sonido propio) */
+  function avisarLlegada() {
+    avisoSistema("🛵 ¡Su pedido ha llegado! Tu repartidor está en el destino.");
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch (_) { }
+    try {
+      if (!("speechSynthesis" in window)) return;
+      speechSynthesis.cancel();
+      [0, 1].forEach(() => { const u = new SpeechSynthesisUtterance("Su pedido ha llegado"); u.lang = "es-MX"; u.rate = 0.95; u.volume = 1; speechSynthesis.speak(u); });
+    } catch (_) { }
+  }
   function avisarCerca() {
     if (avisadoCerca || cerrado) return;
     avisadoCerca = true;
@@ -3128,6 +3145,11 @@
   const PushCli = (() => {
     const VAPID = "BJeqekVqA_37Sc75uSnVSHiAqqU-WY3LRRvnetF0crQTC-wHzym3tue2eTT3zO9Say16DaXRYEe8X9xNIETVBQA";
     const soporta = () => { try { return "serviceWorker" in navigator && "Notification" in window && "PushManager" in window && !!firebase.messaging && (typeof firebase.messaging.isSupported !== "function" || firebase.messaging.isSupported()); } catch (_) { return false; } };
+    let tokActual = null;
+    function enlazar() {   // el Worker busca el token del cliente por solicitud: clientesPushSol/{solicitudId}
+      try { if (tokActual && perfil && perfil.solicitudId && auth.currentUser) db.ref("clientesPushSol/" + perfil.solicitudId).set({ t: tokActual, ts: firebase.database.ServerValue.TIMESTAMP }).catch(() => { }); } catch (_) { }
+    }
+    window.__enlazarPush = enlazar;
     const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { } };
     /* APK (Capacitor): push nativo */
@@ -3136,8 +3158,9 @@
       const P = window.Capacitor.Plugins.PushNotifications, u = auth.currentUser; if (!u) return false;
       try {
         try { await P.createChannel({ id: "avisos", name: "Avisos y promociones", description: "Ofertas y avisos de Brother’s Deliverys", importance: 5, sound: "default", vibration: true, lights: true, visibility: 1 }); } catch (_) { }
+        try { await P.createChannel({ id: "llegada", name: "Su pedido ha llegado (urgente)", description: "Voz «SU PEDIDO HA LLEGADO» cuando tu repartidor llega", importance: 5, sound: "pedido_llego", vibration: true, lights: true, visibility: 1 }); } catch (_) { }
         const perm = await P.requestPermissions(); if (perm.receive !== "granted") return false;
-        P.addListener("registration", (t) => { if (t && t.value && auth.currentUser) db.ref("clientesPush/" + auth.currentUser.uid).set({ t: t.value, ts: firebase.database.ServerValue.TIMESTAMP }).catch(() => { }); });
+        P.addListener("registration", (t) => { if (t && t.value) { tokActual = t.value; enlazar(); } if (t && t.value && auth.currentUser) db.ref("clientesPush/" + auth.currentUser.uid).set({ t: t.value, ts: firebase.database.ServerValue.TIMESTAMP }).catch(() => { }); });
         P.addListener("pushNotificationActionPerformed", (a) => { try { const d = a && a.notification && a.notification.data; if (d && d.id && d.tipo === "promo") window.__abrirPromo(String(d.id)); } catch (_) { } });
         await P.register();
         return true;
@@ -3151,6 +3174,7 @@
         await navigator.serviceWorker.ready;
         const t = await firebase.messaging().getToken({ vapidKey: VAPID, serviceWorkerRegistration: reg });
         if (!t) return false;
+        tokActual = t; enlazar();
         await db.ref("clientesPush/" + u.uid).set({ t, ts: firebase.database.ServerValue.TIMESTAMP });
         return true;
       } catch (e) { console.warn("Push cliente:", e && e.message ? e.message : e); return false; }

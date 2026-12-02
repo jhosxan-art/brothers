@@ -1449,6 +1449,18 @@ async function avisarAlAdminChat(a) {
   } catch (_) {}
 }
 
+/* Avisos de servidor (push con la app cerrada): estado del pedido → administradores · «llegué» → cliente */
+async function postWorker(cuerpo) {
+  try {
+    if (/TU-WORKER/.test(WORKER_URL_BROTHERS)) return;
+    const u = auth.currentUser; if (!u) return;
+    const idToken = await u.getIdToken();
+    fetch(WORKER_URL_BROTHERS, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken }, body: JSON.stringify(cuerpo) }).catch(() => {});
+  } catch (_) {}
+}
+function avisarEstadoAdmin(estado, o) { postWorker({ accion: "estado_pedido", estado, token: String(o.token || ""), pedido: String(o.pedido || ""), cliente: String(o.cliente || "").slice(0, 40), restaurante: String(o.restaurante || "").slice(0, 40), nombreRepartidor: usuario }); }
+function avisarClienteLlego(solicitud) { postWorker({ accion: "cliente_llego", solicitud }); }
+
 function detalleDeFactura(f, conPrioridad) {
   const base = Number(f.total) || 0;
   const d = {
@@ -2491,6 +2503,7 @@ function avisarLlegada(v) {
         setEstado("📢 Cliente avisado: repartidor llegando al destino", "ok");
         Voz.hablar("Aviso enviado al cliente", { forzar: true });
         navigator.vibrate && navigator.vibrate([200, 100, 200]);
+        avisarClienteLlego(v.token);
       })
       .catch((e) => setEstado("No se pudo avisar: " + e.message, "error"));
     return;
@@ -2508,7 +2521,7 @@ function avisarLlegada(v) {
   db.ref("pedidos/" + v.token + "/solicitudId").once("value").then((s) => {
     if (s.exists()) {
       const sid = s.val();
-      db.ref("solicitudes_entrantes/" + sid).update({ llegadaTs: TS, llegadaPor: "manual" }).catch(() => {});
+      db.ref("solicitudes_entrantes/" + sid).update({ llegadaTs: TS, llegadaPor: "manual" }).then(() => avisarClienteLlego(sid)).catch(() => {});
     }
   }).catch(() => {});
 }
@@ -3447,7 +3460,7 @@ async function cerrarViaje(token, estadoFinal) {
         : { estado: "cancelado", motivoCancelacion: "repartidor", canceladoTs: TS, repartidorGps: null });
     } catch (_) {}
   }
-  if (estadoFinal === "entregado") { try { Metricas.cerrar(token); } catch (_) {} registrarEntregaViaje(v, token, pago); }
+  if (estadoFinal === "entregado") { try { Metricas.cerrar(token); } catch (_) {} registrarEntregaViaje(v, token, pago); try { avisarEstadoAdmin("entregado", { token, pedido: v.codigo || "", cliente: nombreDe(v) }); } catch (_) {} }
   if (v.esChat || /^sol_/.test(token)) { try { ChatsEntrantes.cerrarPedido(token, estadoFinal); } catch (_) {} }
   quitarViaje(token);
   irA("factura");
@@ -4972,6 +4985,7 @@ const ChatsEntrantes = (() => {
     cambios["facturaFinal"] = fac;
     await db.ref(RAIZ + "/" + id).update(cambios);
     guardarFacLocal(id, fac, fac);
+    avisarEstadoAdmin("retirado", { token: id, pedido: fac.pedido, cliente: d.nombre, restaurante: d.restauranteNombre || (d.pedido && d.pedido.restauranteNombre) });
   }
   function cerrarConversacion() {
     if (consultaMsgs) { consultaMsgs.off(); consultaMsgs = null; }
@@ -5440,6 +5454,7 @@ const ChatsEntrantes = (() => {
     catch (e) { btn.disabled = false; return aviso("No se pudo confirmar la entrega: " + (e.code || e.message)); }
     btn.disabled = false;
     registrarEntrega(id, d, reg, pago);
+    avisarEstadoAdmin("entregado", { token: id, pedido: reg && reg.actual ? reg.actual.pedido : "", cliente: nombre, restaurante: d.restauranteNombre || (d.pedido && d.pedido.restauranteNombre) });
     limpiarLocal(id);
     cerrarConversacion();
     delete lista[id].repartidorUid;
