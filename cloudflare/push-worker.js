@@ -143,7 +143,7 @@ async function esRepartidor(uid, env) {
 }
 
 /* ---------- Envío de push por FCM (API HTTP v1) ---------- */
-const CANALES = ["pedidos", "mensajes", "admin", "solicitudes", "avisos"];
+const CANALES = ["pedidos", "mensajes", "admin", "solicitudes", "avisos", "llegada"];
 async function enviarFCM(env, token, { titulo, cuerpo, canal, data, tag, sonido, imagen, link }) {
   const acceso = await tokenGoogle(env);
   const r = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(env.FCM_PROJECT_ID) + "/messages:send", {
@@ -245,6 +245,46 @@ async function accionAdminChat(b, idToken, env) {
   const cuerpo = b.texto ? recorta(b.texto, 240) : (b.foto ? "📷 Envió una foto" : "Nuevo mensaje en el chat");
   const r = await avisarAdmins(env, { titulo, cuerpo, data: { tipo: "chat_repartidor", uid, equipo: b.equipo ? "1" : "0", pedido, nombre } });
   return json(r, r.ok ? 200 : 502);
+}
+
+/* NUEVO · El repartidor cambió el estado de un pedido (retiró / entregó) → push de alta prioridad a TODOS los administradores (app cerrada) */
+async function accionEstadoPedido(b, idToken, env) {
+  const uid = await uidDeSesion(idToken, env);
+  if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
+  if (!(await esRepartidor(uid, env))) return json({ ok: false, error: "No eres un repartidor registrado" }, 403);
+  const estado = b.estado === "retirado" ? "retirado" : b.estado === "entregado" ? "entregado" : "";
+  if (!estado) return json({ ok: false, error: "Estado no válido" }, 400);
+  const token = String(b.token || "").slice(0, 80);
+  const clave = "est|" + estado + "|" + uid + "|" + token;
+  const antes = recientes.get(clave);
+  if (antes && Date.now() - antes < 60000) return json({ ok: true, repetido: true });
+  recientes.set(clave, Date.now());
+  if (recientes.size > 500) recientes.clear();
+  const nombre = recorta(b.nombreRepartidor || "Un repartidor", 40), cliente = recorta(b.cliente || "", 40), pedido = recorta(b.pedido || "", 30), rest = recorta(b.restaurante || "", 40);
+  const titulo = (estado === "retirado" ? "📦 Pedido RETIRADO" : "✅ Pedido ENTREGADO") + (cliente ? " · " + cliente : "");
+  const cuerpo = [nombre, pedido ? "Pedido " + pedido : "", rest ? "Negocio: " + rest : ""].filter(Boolean).join(" · ") + (estado === "retirado" ? " ya va en camino al cliente." : " entregó el pedido.");
+  const r = await avisarAdmins(env, { titulo, cuerpo: recorta(cuerpo, 240), tag: "estado_" + estado + "_" + token, data: { tipo: "estado_pedido", estado, token, pedido, nombre } });
+  return json(r, r.ok ? 200 : 502);
+}
+
+/* NUEVO · El repartidor tocó «📢 Avisar» → push PRIORITARIO al cliente (canal «llegada» con voz «SU PEDIDO HA LLEGADO») aunque tenga la app cerrada */
+async function accionClienteLlego(b, idToken, env) {
+  const uid = await uidDeSesion(idToken, env);
+  if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
+  if (!(await esRepartidor(uid, env))) return json({ ok: false, error: "No eres un repartidor registrado" }, 403);
+  const id = String(b.solicitud || "");
+  if (!/^sol_[A-Za-z0-9_-]{8,64}$/.test(id)) return json({ ok: false, error: "Solicitud no válida" }, 400);
+  const clave = "llego|" + id, antes = recientes.get(clave);
+  if (antes && Date.now() - antes < 15000) return json({ ok: true, repetido: true });
+  recientes.set(clave, Date.now());
+  const d = await dbLeer(env, "solicitudes_entrantes/" + id);
+  if (!d || d.repartidorUid !== uid) return json({ ok: false, error: "Ese pedido no es tuyo" }, 403);
+  if (d.estado === "entregado" || d.estado === "cancelado") return json({ ok: true, omitido: true });
+  const tk = await dbLeer(env, "clientesPushSol/" + encodeURIComponent(id) + "/t");
+  if (typeof tk !== "string" || tk.length < 20) return json({ ok: false, error: "El cliente no tiene avisos activados", enviados: 0 }, 200);
+  const r = await enviarFCM(env, tk, { titulo: "🛵 ¡SU PEDIDO HA LLEGADO!", cuerpo: "Tu repartidor está en el destino. Sal a recibirlo.", canal: "llegada", sonido: "pedido_llego", tag: "llegada_" + id, link: URL_CLIENTE, data: { tipo: "llegada", id } });
+  if (!r.ok && ["UNREGISTERED", "NOT_FOUND"].includes(r.code)) await dbBorrar(env, "clientesPushSol/" + encodeURIComponent(id));
+  return json(r.ok ? { ok: true, enviados: 1 } : { ok: false, error: r.error }, r.ok ? 200 : 502);
 }
 
 /* 4) El cliente abrió su enlace de rastreo por primera vez → push a los administradores (una sola vez por pedido) */
@@ -596,6 +636,8 @@ export default {
       if (b.accion === "mensaje_cliente") return await accionMensajeCliente(b, env);   // sin sesión: se valida contra Firebase
       if (b.accion === "difusion") return await accionDifusion(b, idToken, env);
       if (b.accion === "admin_chat") return await accionAdminChat(b, idToken, env);
+      if (b.accion === "estado_pedido") return await accionEstadoPedido(b, idToken, env);
+      if (b.accion === "cliente_llego") return await accionClienteLlego(b, idToken, env);
       return await accionAdmin(b, idToken, env);
     } catch (err) {
       return json({ ok: false, error: String(err && err.message ? err.message : err) }, 500);
