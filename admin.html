@@ -235,6 +235,24 @@
     #btnPromos + .salir{margin-left:8px}
     #btnPromos.activa{background:#FF6A00;box-shadow:0 0 0 2px #fff inset}
   </style>
+  <style id="pulidoAdmin">
+    /* PULIDO · cabecera de Solicitudes: título en su propia línea y botones iguales, sin texto partido */
+    #panelSolicitudes .sa-cab-sol { display: flex !important; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; min-width: 0; box-sizing: border-box; }
+    #panelSolicitudes .sa-cab-sol h2 { flex: 1 1 100%; margin: 0; min-width: 0; font-size: 20px; line-height: 1.2; white-space: normal; overflow-wrap: normal; word-break: normal; }
+    #panelSolicitudes .sa-cab-sol > button { flex: 1 1 auto; min-width: 0; height: 42px; margin: 0 !important; padding: 0 12px !important; box-sizing: border-box; display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; white-space: nowrap !important; font-size: 13px !important; line-height: 1; border-radius: 21px !important; }
+    #panelSolicitudes .sa-cab-sol > button * { white-space: nowrap; }
+    #panelSolicitudes .sa-cab-sol #saCortina { flex: 1 1 100%; }
+    /* PULIDO · barra inferior: 5 pestañas iguales, una sola línea, nada cortado */
+    nav.tabs { grid-auto-columns: minmax(0, 1fr) !important; }
+    nav.tabs button { min-width: 0; display: flex; align-items: center; justify-content: center; text-align: center; white-space: nowrap; font-size: 11.5px; padding: 0 2px; }
+    nav.tabs button .sa-badge, nav.tabs button .badge-nav { position: absolute; top: 3px; right: 4px; margin: 0; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+    /* PULIDO · seguridad general contra desbordes */
+    #panelSolicitudes, #panelEquipo, #panelChats, #panelPedidos, #panelMapa { overflow-wrap: anywhere; }
+    .barra-marca .titulo { min-width: 0; }
+    .barra-marca .titulo strong, .barra-marca .titulo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sa-acc { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sa-acc > button { flex: 1 1 auto; min-width: 96px; height: 40px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  </style>
 </head>
 <body class="admin">
   <div id="splash" class="splash"><div class="splash-caja"><img class="insignia" src="icon-admin-only.png?v=20261126a" onerror="this.onerror=null;this.src='icon-192.png'" alt="Brother’s Deliverys"><strong>Brother’s Deliverys</strong><small>Cargando…</small></div></div>

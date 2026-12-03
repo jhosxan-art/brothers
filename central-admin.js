@@ -16,7 +16,7 @@
     if (!btn) return;
     btn.style.background = MC.activo ? "#ff6d00" : "#5b6770";
     btn.style.color = "#fff";
-    btn.textContent = MC.activo ? "🧭 Central: ACTIVO" : "🧭 Central: apagado";
+    btn.textContent = MC.activo ? "🧭 Central ON" : "🧭 Central OFF";
     btn.title = MC.activo ? "Los pedidos nuevos caen solo al admin" : "Los pedidos caen a todos como siempre";
   }
   function boton() {
