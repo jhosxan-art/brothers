@@ -3410,6 +3410,18 @@ const RendimientoEquipo = (() => {
   const LS_ENT = "brothersEntregasAdmin";
   const leerLS = () => { try { return JSON.parse(localStorage.getItem(LS_ENT) || "{}") || {}; } catch (_) { return {}; } };
   const guardarLS = (uid, k, v) => { try { const o = leerLS(); o[uid] = o[uid] || {}; if (v) o[uid][k] = v; else delete o[uid][k]; localStorage.setItem(LS_ENT, JSON.stringify(o)); } catch (_) {} };
+  /* Web y APK deben ver lo mismo: Firebase manda. Si quedó una marca solo-local, se borra cuando Firebase ya tiene la misma, o se reintenta subirla */
+  const reintentadas = new Set();
+  function conciliarLS() {
+    const o = leerLS();
+    Object.keys(o).forEach((uid) => Object.keys(o[uid] || {}).forEach((k) => {
+      if ((entregas[uid] || {})[k]) { guardarLS(uid, k, null); return; }
+      const id = uid + "|" + k, v = o[uid][k];
+      if (reintentadas.has(id) || !v || !v.entregado) return;
+      reintentadas.add(id);
+      db.ref("entregasBrothers/" + uid + "/" + k).set({ entregado: true, monto: r2(v.monto), ts: firebase.database.ServerValue.TIMESTAMP, por: "admin" }).then(() => guardarLS(uid, k, null), () => {});
+    }));
+  }
   /* Prioridad: cambio local en curso → Firebase → respaldo local (si Firebase no pudo guardar). Nunca se borra solo. */
   const regEnt = (uid) => { const k = claveEnt(), o = ovEnt[uid] && ovEnt[uid][k]; if (o !== undefined) return o; const f = (entregas[uid] || {})[k]; if (f) return f; return (leerLS()[uid] || {})[k] || null; };
   const esVerde = (reg) => !!(reg && reg.entregado);
@@ -3658,7 +3670,7 @@ const RendimientoEquipo = (() => {
   function escucharEntregas() {
     if (refEnt || typeof db === "undefined") return;
     refEnt = db.ref("entregasBrothers");
-    refEnt.on("value", (s) => { const v = s.val() || {}; Object.keys(entregas).forEach((u) => delete entregas[u]); Object.assign(entregas, v); pedirPintar(); }, () => { pedirPintar(); });
+    refEnt.on("value", (s) => { const v = s.val() || {}; Object.keys(entregas).forEach((u) => delete entregas[u]); Object.assign(entregas, v); conciliarLS(); pedirPintar(); }, () => { pedirPintar(); });
   }
   function iniciar() { activo = true; escucharEntregas(); sincronizar(); clearInterval(timer); timer = setInterval(sincronizar, 5000); }
   function detener() { activo = false; Object.keys(atr).forEach((u) => delete atr[u]); clearInterval(timer); soltarTodo(); if (refEnt) { try { refEnt.off(); } catch (_) {} refEnt = null; } Object.keys(entregas).forEach((u) => delete entregas[u]); const c = g("rendLista"); if (c) c.innerHTML = ""; try { EntregasAdmin.limpiar(); } catch (_) {} }

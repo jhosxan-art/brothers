@@ -45,7 +45,12 @@ let resEquipo = {}, sinLeerEq = {}, chatEqAbierto = null;
 let refGuias = null, refEq = null;
 let modoSel = false;
 let ocultos = new Set(); try { ocultos = new Set(JSON.parse(localStorage.getItem("repOcultos") || "[]")); } catch (_) {}
-const guardarOcultos = () => { try { localStorage.setItem("repOcultos", JSON.stringify([...ocultos])); } catch (_) {} };
+let refOcultos = null, subiendoOcultos = false, migradoOc = false;
+/* Repartidores ocultos del mapa: se guardan en Firebase (configuracion/repOcultos) para que web y APK vean lo mismo; localStorage solo es copia de respaldo */
+const guardarOcultos = () => {
+  try { localStorage.setItem("repOcultos", JSON.stringify([...ocultos])); } catch (_) {}
+  try { const o = {}; ocultos.forEach((u) => { o[u] = true; }); subiendoOcultos = true; db.ref("configuracion/repOcultos").set(ocultos.size ? o : null).then(() => { subiendoOcultos = false; }, () => { subiendoOcultos = false; }); } catch (_) { subiendoOcultos = false; }
+};
 let lugares = {}, refLugares = null;
 const lugarMarks = {};
 let modoNegocio = false, marcaBusq = null, datosBusq = null, resultadosBusq = [];
@@ -1075,6 +1080,16 @@ function iniciarMonitoreo() {
   refLugares = db.ref("lugares");
   refLugares.on("value", (s) => { lugares = s.val() || {}; pintarLugares(); }, fallo);
 
+  if (refOcultos) { try { refOcultos.off(); } catch (_) {} }
+  refOcultos = db.ref("configuracion/repOcultos");
+  refOcultos.on("value", (s) => {
+    if (!s.exists() && !migradoOc) { migradoOc = true; if (ocultos.size) { guardarOcultos(); return; } }   // primera vez: sube lo que ya tenías oculto en este aparato
+    migradoOc = true;
+    const v = s.val() || {}; ocultos = new Set(Object.keys(v).filter((u) => v[u] === true));
+    try { localStorage.setItem("repOcultos", JSON.stringify([...ocultos])); } catch (_) {}
+    document.querySelectorAll("#modalCaja input.sw").forEach((i) => { i.checked = !ocultos.has(i.dataset.uid); });
+    try { refrescar(); Object.keys(guias).forEach(pintarGuia); } catch (_) {}
+  }, () => {});
   refGuias = db.ref("guias");
   const guiaOk = (s) => { guias[s.key] = s.val(); pintarGuia(s.key); pintarBannerAdmin(); pintarLista(); if (s.key === selUid) pintarSeleccion(); };
   refGuias.on("child_added", guiaOk, fallo);
@@ -1137,6 +1152,7 @@ function detener() {
   if (consultaActivos) { consultaActivos.off(); consultaActivos = null; }
   if (consultaChats) { consultaChats.off(); consultaChats = null; }
   if (refGuias) { refGuias.off(); refGuias = null; }
+  if (refOcultos) { try { refOcultos.off(); } catch (_) {} refOcultos = null; }
   if (refLugares) { refLugares.off(); refLugares = null; }
   if (refStats) { refStats.off(); refStats = null; }
   facturasHoy = 0;

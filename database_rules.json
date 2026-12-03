@@ -1581,6 +1581,11 @@
         "actualizado": {
           ".validate": "newData.isNumber()"
         }
+      },
+      "repOcultos": {
+        "$uid": {
+          ".validate": "newData.isBoolean()"
+        }
       }
     },
     "solicitudes_fotos": {
