@@ -237,6 +237,9 @@ function iniciar() {
   refPerfil.on("value", (s) => { diag.perfil = "ok"; pintarDiag(); perfil = s.val() || {}; pintarPerfilBarra(); if (!perfilPintado) pintarPerfil(); if (mActual !== mid()) escucharMenu(); }, (e) => { diag.perfil = e.code || e.message; pintarDiag(); });
   escucharMenu();
   /* Pedidos: índice restaurantePedidos/{uid}/{id} (lo escribe el cliente al pedir) + un oyente por pedido */
+  try { refMC && refMC.off(); } catch (_) {}
+  refMC = db.ref("configuracion/modoCentral");
+  refMC.on("value", (m) => { const v = m.val(); modoC = v && v.activo === true ? { activo: true, desde: Number(v.desde) || 0 } : { activo: false, desde: 0 }; Object.keys(rearmar).forEach((k) => { try { rearmar[k](); } catch (_) {} }); }, () => {});
   refPedidos = db.ref("restaurantePedidos/" + uid).limitToLast(100);
   refPedidos.on("child_added", (x) => { diag.indice = "ok"; pintarDiag(); escucharPedido(x.key); }, (e) => { diag.indice = e.code || e.message; pintarDiag(); });
   refPedidos.once("value", () => { diag.indice = "ok"; pintarDiag(); }, () => {});
@@ -246,11 +249,14 @@ function iniciar() {
 }
 /* Privacidad: el restaurante NO lee la solicitud completa (nombre, celular, GPS, direcciones…). Solo 4 datos sueltos:
    vistaRestaurante {items, subtotal, nota, ts} · estado · rest · repartidorNombre. */
+let modoC = { activo: false, desde: 0 }, refMC = null; const rearmar = {};
 function escucharPedido(id) {
   if (refsPed[id]) return;
   const base = "solicitudes_entrantes/" + id, parte = {}, lista = [];
   const armar = () => {
     if (!parte.vista) return;
+    /* MODO CENTRAL: el admin retiene el pedido hasta enviarlo a este negocio (rest.liberado); mientras tanto no se muestra */
+    if (modoC.activo && !(parte.rest && parte.rest.liberado) && !parte.rep && (Number(parte.vista.ts) || 0) >= modoC.desde) { delete pedidos[id]; pintarPedidos(); return; }
     pedidos[id] = { estado: parte.estado || "nuevo", rest: parte.rest || null, repartidorNombre: parte.rep || "", creado: parte.vista.ts || 0, pedido: { items: parte.vista.items, subtotal: parte.vista.subtotal, nota: parte.vista.nota } };
     diag.pedidos = "ok"; pintarPedidos(); pintarDiag();
   };
@@ -261,7 +267,7 @@ function escucharPedido(id) {
       delete pedidos[id]; if (ruta !== "vistaRestaurante") diag["pedido " + bonito(id) + " " + ruta] = e.code || e.message; pintarDiag(); pintarPedidos();
     });
   });
-  refsPed[id] = lista;
+  refsPed[id] = lista; rearmar[id] = armar;
 }
 function pintarDiag() {
   const mal = Object.entries(diag).filter(([, v]) => v !== "ok");
@@ -271,6 +277,7 @@ function detener() {
   Object.keys(refsPed).forEach((k) => { (refsPed[k] || []).forEach((r) => { try { r.off(); } catch (_) {} }); delete refsPed[k]; });
   Object.keys(diag).forEach((k) => { delete diag[k]; });
   [refPerfil, refMenu, refPedidos, refCats].forEach((r) => { try { r && r.off(); } catch (_) {} });
+  try { refMC && refMC.off(); } catch (_) {} refMC = null; Object.keys(rearmar).forEach((k) => { delete rearmar[k]; });
   refPerfil = refMenu = refPedidos = refCats = null; cerrarChat();
   perfil = {}; menu = {}; pedidos = {}; perfilPintado = false;   // OJO: uid NO se borra aquí (iniciar() lo necesita)
 }

@@ -3901,7 +3901,10 @@ const ChatsEntrantes = (() => {
 
   const termino = (d) => !!d && (d.estado === "entregado" || d.estado === "cancelado");
   const omitida = (d) => !!(d && d.omitidoPor && uidActual && d.omitidoPor[uidActual]);
-  const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !(d.pedido && d.pedido.consulta) && !termino(d) && !omitida(d) && CiudadRep.visible(d);
+  /* MODO CENTRAL (admin): con él activo, los pedidos NUEVOS no caen a los repartidores; solo les llegan cuando el admin se los asigna */
+  let modoC = { activo: false, desde: 0 }, refMC = null;
+  const retenidoCentral = (d) => modoC.activo && !(d.rest && d.rest.liberado) && (Number(d.creado || d.ts) || 0) >= modoC.desde;
+  const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !(d.pedido && d.pedido.consulta) && !termino(d) && !omitida(d) && !retenidoCentral(d) && CiudadRep.visible(d);
   const mio = (d) => !!d && typeof d === "object" && !!uidActual && d.repartidorUid === uidActual && !termino(d);
   const sinLeerTotal = () => Object.keys(sinLeer).reduce((t, k) => t + (mio(lista[k]) ? sinLeer[k] : 0), 0);
   const disponible = (id) => !cargada || libre(lista[id]);   // antes de cargar la lista no se asume nada (no se borra ningún push)
@@ -3970,6 +3973,9 @@ const ChatsEntrantes = (() => {
   function iniciar() {
     detener(true);
     cargada = false;
+    try { refMC && refMC.off(); } catch (_) {}
+    refMC = db.ref("configuracion/modoCentral");
+    refMC.on("value", (m) => { const v = m.val(); modoC = v && v.activo === true ? { activo: true, desde: Number(v.desde) || 0 } : { activo: false, desde: 0 }; if (cargada) { try { pintarLista(); pintarMapa(); actualizarNav(); } catch (_) {} } }, () => {});
     consulta = db.ref(RAIZ).limitToLast(60);
     consulta.on("value", (s) => {
       lista = s.val() || {};
@@ -3991,6 +3997,7 @@ const ChatsEntrantes = (() => {
   }
   function detener(conservarFactura) {
     if (consulta) { consulta.off(); consulta = null; }
+    try { refMC && refMC.off(); } catch (_) {} refMC = null;
     cerrarConversacion();
     cerrarPrevia();
     lista = {};

@@ -2138,6 +2138,12 @@ const SolicitudesAdmin = (() => {
         bc.addEventListener("click", () => abrirCocinaCentral(k));
         acc.appendChild(bc);
       }
+      if ((d.restauranteUid || p.restauranteUid) && !finalizada && window.ModoCentral && window.ModoCentral.retenida(d)) {   // modo central: el pedido aún no está en la app del negocio
+        const bn = el("button", "primario", "📲 App negocio");
+        bn.type = "button"; bn.title = "Enviar este pedido a la app del restaurante (con aviso)";
+        bn.addEventListener("click", () => window.ModoCentral.liberar(k));
+        acc.appendChild(bn);
+      }
       if (d.negociacion && typeof TarifaAdmin !== "undefined") acc.appendChild(TarifaAdmin.boton(k, d));
       if (!d.repartidorUid && (d.estado === "nuevo" || d.estado == null) && typeof TarifaAdmin !== "undefined") acc.appendChild(TarifaAdmin.botonAsignar(k));
       if (typeof TarifaAdmin !== "undefined" && TarifaAdmin.libre(d)) acc.appendChild(TarifaAdmin.botonCancelar(k));
@@ -2207,6 +2213,7 @@ const SolicitudesAdmin = (() => {
     t += "⏱ Tiempo de preparación: " + (Number(prepMin) || 20) + " min\n🛵 Un repartidor de Brother's Deliverys pasará a retirarlo.\n\n_Por favor prepárelo y confirme por este chat. ¡Gracias!_";
     return t;
   }
+  window.addEventListener("modocentral", () => { try { pintar(); } catch (_) {} });
   async function abrirCocinaCentral(k) {
     const d = lista[k]; if (!d) return msg("No encuentro ese pedido.", true);
     const p = d.pedido || {}, ruid = String(d.restauranteUid || p.restauranteUid || ""), base = ruid.split("~")[0];

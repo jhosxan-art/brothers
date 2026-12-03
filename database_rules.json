@@ -1401,6 +1401,9 @@
           "porAdmin": {
             ".validate": "newData.isBoolean()"
           },
+          "liberado": {
+            ".validate": "newData.isNumber()"
+          },
           "$otro": {
             ".validate": false
           }
@@ -1468,6 +1471,18 @@
     "configuracion": {
       ".read": "auth != null && (root.child('admins').child(auth.uid).exists() || root.child('repartidores').child(auth.uid).exists())",
       ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
+      "modoCentral": {
+        ".read": "auth != null",
+        ".validate": "newData.hasChildren(['activo', 'desde']) && newData.child('activo').isBoolean() && newData.child('desde').isNumber()",
+        "activo": {},
+        "desde": {},
+        "por": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "$otro": {
+          ".validate": false
+        }
+      },
       "horarioAtencion": {
         ".read": "auth != null",
         ".validate": "newData.hasChildren(['activo', 'dias']) && newData.child('activo').isBoolean()",
