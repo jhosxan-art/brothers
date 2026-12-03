@@ -1466,7 +1466,7 @@ function detalleDeFactura(f, conPrioridad) {
   const d = {
     productos: (f.productos || []).map((p) => ({ nombre: String(p.nombre).slice(0, 80), precio: Number(p.precio) || 0 })),
     subtotal: Number(f.subtotal) || 0, delivery: Math.round(((Number(f.delivery) || 0) + (Number(f.ivaExtraMonto) || 0)) * 100) / 100, totalBase: base, total: base,   // la app del cliente ve el delivery con el IVA ya sumado
-    deliveryBase: f.deliveryBase != null ? Number(f.deliveryBase) || 0 : undefined, mandadoExtra: Number(f.mandadoExtra) || 0, ivasExtras: Number(f.ivasExtras) || 0
+    deliveryBase: f.deliveryBase != null ? Number(f.deliveryBase) || 0 : undefined, mandadoExtra: Number(f.mandadoExtra) || 0, ivasExtras: Number(f.ivasExtras) || 0, ivaMonto: Number(f.ivaExtraMonto) || 0
   };
   if (conPrioridad) { d.prioridad = PRIORIDAD_EXTRA; d.total = Math.round((base + PRIORIDAD_EXTRA) * 100) / 100; }
   return JSON.parse(JSON.stringify(d));
@@ -1486,6 +1486,8 @@ function totalConPropina(v) {
   if (v.factura && typeof v.factura.total === "number") return v.factura.total + PRIORIDAD_EXTRA;
   return null;
 }
+/* «+7 IVA/servicio» que el repartidor suma en la factura: el cliente ve UN solo delivery (35 + 7 = 42); aquí solo el repartidor ve el desglose. */
+function ivaDe(det) { if (!det || typeof det !== "object") return 0; const m = Number(det.ivaMonto); return m > 0 ? m : (Number(det.ivasExtras) || 0) * 7; }
 function totalCobrar(v) {
   const f = v && v.factura; if (!f || typeof f.total !== "number") return null;
   const r2n = (n) => Math.round(n * 100) / 100;
@@ -1493,8 +1495,8 @@ function totalCobrar(v) {
   try {
     if (v.sub && v.sub.items && v.sub.items.length) { const g = SubFactura.calcular(f, v.sub).gran; if (typeof g === "number" && isFinite(g)) base = g; }
   } catch (_) {}
-  const propina = v.prioridad ? PRIORIDAD_EXTRA : 0, delivery = Number(f.delivery) || 0, extras = sumaExtras(v.extras);
-  return { total: r2n(base + propina + extras), delivery: r2n(delivery), propina, extras: r2n(extras), compras: r2n(Math.max(0, base - delivery)) };
+  const propina = v.prioridad ? PRIORIDAD_EXTRA : 0, delivery = Number(f.delivery) || 0, extras = sumaExtras(v.extras), iva = ivaDe(v.detalle);
+  return { total: r2n(base + propina + extras), delivery: r2n(delivery + iva), deliveryBase: r2n(delivery), iva: r2n(iva), propina, extras: r2n(extras), compras: r2n(Math.max(0, base - delivery - iva)) };
 }
 
 function escucharSubfactura(v) {
@@ -1789,7 +1791,8 @@ const FacturaVivo = (() => {
     const extras = Object.entries(d.extras && typeof d.extras === "object" ? d.extras : {}).sort((a, b) => (a[0] < b[0] ? -1 : 1))
       .map(([k, e]) => ({ k, monto: Number(e && e.monto) || 0, nota: String((e && e.nota) || "") }));
     const extrasTotal = extras.reduce((a, e) => a + e.monto, 0);
-    return { productos, subtotal, delivery, prio, extras, extrasTotal, total: r2(base + prio + extrasTotal) };
+    const iva = det ? ivaDe(det) : 0;
+    return { productos, subtotal, delivery, iva, prio, extras, extrasTotal, total: r2(base + prio + extrasTotal) };
   }
   const activo = (d) => !!d && (!d.estado || d.estado === "en_ruta");
   function pintar() {
@@ -1801,6 +1804,7 @@ const FacturaVivo = (() => {
     if (c.productos.length) h += '<div class="fv-sec">Productos</div>' + c.productos.map((p) => '<div class="fv-fila"><span>' + escHtml(p.nombre) + "</span><b>" + money2(p.precio) + "</b></div>").join("");
     h += '<div class="fv-fila fv-sub"><span>Total compras</span><b>' + money2(c.subtotal) + "</b></div>";
     h += '<div class="fv-fila"><span>🛵 Costo del delivery</span><b>' + money2(c.delivery) + "</b></div>";
+    if (c.iva > 0) h += '<div class="fv-fila fv-sub" style="font-size:.9em;opacity:.9"><span>↳ ' + money2(c.delivery - c.iva) + " + " + money2(c.iva) + ' IVA / servicio <i>(el cliente solo ve ' + money2(c.delivery) + ")</i></span><b></b></div>";
     if (c.prio) h += '<div class="fv-fila fv-pri"><span>⚡ Prioridad (propina)</span><b>' + money2(c.prio) + "</b></div>";
     if (c.extras.length) {
       h += '<div class="fv-sec">Mandados extra (' + c.extras.length + ")</div>";
@@ -2566,7 +2570,7 @@ function refrescarTextos() {
     if (ce) {
       const c = totalCobrar(v);
       if (c) {
-        ce.innerHTML = '<span class="pc-cobro-t">💵 Total a cobrar</span><b>' + money2(c.total) + "</b><small>Compras " + money2(c.compras) + " · Delivery " + money2(c.delivery) + (c.propina ? " · Propina " + money2(c.propina) : "") + (c.extras ? " · Extras " + money2(c.extras) : "") + "</small>";
+        ce.innerHTML = '<span class="pc-cobro-t">💵 Total a cobrar</span><b>' + money2(c.total) + "</b><small>Compras " + money2(c.compras) + " · Delivery " + money2(c.delivery) + (c.iva ? " (" + money2(c.deliveryBase) + " + " + money2(c.iva) + " IVA)" : "") + (c.propina ? " · Propina " + money2(c.propina) : "") + (c.extras ? " · Extras " + money2(c.extras) : "") + "</small>";
         ce.classList.remove("oculto");
       } else { ce.classList.add("oculto"); ce.innerHTML = ""; }
     }
