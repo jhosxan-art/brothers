@@ -144,7 +144,8 @@ async function esRepartidor(uid, env) {
 
 /* ---------- Envío de push por FCM (API HTTP v1) ---------- */
 const CANALES = ["pedidos", "mensajes", "admin", "solicitudes", "avisos", "llegada"];
-async function enviarFCM(env, token, { titulo, cuerpo, canal, data, tag, sonido, imagen, link }) {
+async function enviarFCM(env, token, { titulo, cuerpo, canal, data, tag, sonido, imagen, link, ttl }) {
+  const ttlS = Math.max(0, Math.min(86400, Number(ttl) || 86400));   // vida del aviso en segundos: si el aparato estaba apagado/sin red y pasa ese tiempo, FCM lo descarta (así no llegan en chorro)
   const acceso = await tokenGoogle(env);
   const r = await fetch("https://fcm.googleapis.com/v1/projects/" + encodeURIComponent(env.FCM_PROJECT_ID) + "/messages:send", {
     method: "POST",
@@ -153,9 +154,9 @@ async function enviarFCM(env, token, { titulo, cuerpo, canal, data, tag, sonido,
       token,
       notification: { title: titulo, body: cuerpo, ...(imagen ? { image: imagen } : {}) },
       data,
-      webpush: { headers: { Urgency: "high", TTL: "86400" }, ...((tag || imagen) ? { notification: { ...(tag ? { tag } : {}), ...(imagen ? { image: imagen } : {}), requireInteraction: true } } : {}), ...(link ? { fcm_options: { link } } : {}) },   // navegador / PWA del admin: entrega inmediata aunque el equipo esté en reposo
+      webpush: { headers: { Urgency: "high", TTL: String(ttlS) }, ...((tag || imagen) ? { notification: { ...(tag ? { tag } : {}), ...(imagen ? { image: imagen } : {}), requireInteraction: true } } : {}), ...(link ? { fcm_options: { link } } : {}) },   // navegador / PWA del admin: entrega inmediata aunque el equipo esté en reposo
       android: {
-        priority: "HIGH", ttl: "86400s",
+        priority: "HIGH", ttl: ttlS + "s",
         notification: { ...(tag ? { tag } : {}), ...(imagen ? { image: imagen } : {}), channel_id: canal, ...(sonido ? { sound: sonido } : { sound: "default", default_sound: true }), default_vibrate_timings: true, notification_priority: "PRIORITY_MAX", visibility: "PUBLIC" }
       }
     } })
@@ -176,6 +177,7 @@ function limpiaData(d) {
 const recorta = (t, n) => { t = String(t == null ? "" : t); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 
 /* Avisa a TODOS los celulares de administrador guardados en admin_tokens/{uid}/{clave-del-aparato} = { token, ts, plataforma } */
+const TTL_ADMIN_S = 90;   // avisos al admin: tiempo real o nada (sin cola de avisos viejos al volver la red)
 async function avisarAdmins(env, aviso) {
   const todos = (await dbLeer(env, "admin_tokens")) || {};
   const lista = [];
@@ -188,7 +190,7 @@ async function avisarAdmins(env, aviso) {
   const data = limpiaData(aviso.data);
   let enviados = 0, ultimoError = "";
   await Promise.all(lista.map(async (a) => {
-    const r = await enviarFCM(env, a.token, { titulo: aviso.titulo, cuerpo: aviso.cuerpo, canal: "admin", data, tag: aviso.tag ? String(aviso.tag).slice(0, 80) : undefined });
+    const r = await enviarFCM(env, a.token, { titulo: aviso.titulo, cuerpo: aviso.cuerpo, canal: "admin", data, ttl: aviso.ttl || TTL_ADMIN_S, tag: aviso.tag ? String(aviso.tag).slice(0, 80) : undefined });
     if (r.ok) enviados++;
     else {
       ultimoError = r.error;
@@ -268,6 +270,18 @@ async function accionEstadoPedido(b, idToken, env) {
 }
 
 /* NUEVO · El repartidor tocó «📢 Avisar» → push PRIORITARIO al cliente (canal «llegada» con voz «SU PEDIDO HA LLEGADO») aunque tenga la app cerrada */
+/* NUEVO · El admin (modo central) envía el pedido a la app del negocio: push inmediato al restaurante */
+async function accionLiberarRest(b, idToken, env) {
+  const uid = await uidDeSesion(idToken, env);
+  if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
+  if (!(await esAdmin(uid, env))) return json({ ok: false, error: "Solo el administrador" }, 403);
+  const id = String(b.solicitud || "");
+  if (!/^sol_[A-Za-z0-9_-]{8,64}$/.test(id)) return json({ ok: false, error: "Solicitud no válida" }, 400);
+  const d = await dbLeer(env, "solicitudes_entrantes/" + encodeURIComponent(id));
+  if (!d || typeof d.restauranteUid !== "string") return json({ ok: false, error: "Ese pedido no tiene negocio en la app" }, 400);
+  const r = await pushRestaurante(env, d.restauranteUid, id, d);
+  return json(r, r.ok ? 200 : 502);
+}
 async function accionClienteLlego(b, idToken, env) {
   const uid = await uidDeSesion(idToken, env);
   if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
@@ -380,18 +394,24 @@ async function pushRestaurante(env, bid, sid, d) {
   else if (["UNREGISTERED", "NOT_FOUND"].includes(r.code)) await dbBorrar(env, "restaurantesPriv/" + encodeURIComponent(bid) + "/fcmToken");
   return r;
 }
+/* MODO CENTRAL: configuracion/modoCentral {activo, desde}. Con él activo, los pedidos NUEVOS solo van al admin (ni repartidores ni negocio) hasta que el admin los envía al negocio (rest.liberado) o los asigna */
+async function modoCentral(env) {
+  try { const m = await dbLeer(env, "configuracion/modoCentral"); return m && m.activo === true ? { activo: true, desde: Number(m.desde) || 0 } : { activo: false, desde: 0 }; } catch (_) { return { activo: false, desde: 0 }; }
+}
+const retenido = (mc, d) => !!(mc && mc.activo && d && !d.repartidorUid && !(d.rest && d.rest.liberado) && (Number(d.creado || d.ts) || 0) >= mc.desde);
 const restPendiente = (d) => d && typeof d === "object" && !["cancelado", "rechazado", "entregado", "finalizado"].includes(d.estado) && ((d.rest && d.rest.estado) || "pendiente") === "pendiente";
 /* Cron: repite el aviso cada minuto (hasta 10 veces) mientras el negocio no haya aceptado ni rechazado */
 async function revisarRestaurantes(env) {
   const privs = (await dbLeer(env, "restaurantesPriv")) || {};
   let avisos = 0;
+  const mc = await modoCentral(env);
   for (const [bid, v] of Object.entries(privs)) {
     if (!v || typeof v.fcmToken !== "string" || v.fcmToken.length < 20) continue;
     const idx = (await dbLeerQ(env, "restaurantePedidos/" + encodeURIComponent(bid), "orderBy=" + encodeURIComponent('"$value"') + "&startAt=" + (Date.now() - REST_EDAD_MS))) || {};
     for (const sid of Object.keys(idx)) {
       if (!/^sol_[A-Za-z0-9_-]{8,64}$/.test(sid)) continue;
       const d = await dbLeer(env, "solicitudes_entrantes/" + encodeURIComponent(sid));
-      if (!d || d.restauranteUid !== bid || !restPendiente(d)) continue;
+      if (!d || d.restauranteUid !== bid || !restPendiente(d) || retenido(mc, d)) continue;
       const pr = d.pushRest || {};
       if ((Number(pr.n) || 0) >= REST_MAX_AVISOS || Date.now() - (Number(pr.ts) || 0) < REST_CADA_MS) continue;
       const r = await pushRestaurante(env, bid, sid, d);
@@ -401,7 +421,8 @@ async function revisarRestaurantes(env) {
   return avisos;
 }
 async function avisarSolicitudNueva(env, id, d) {
-  if (d && typeof d.restauranteUid === "string" && /^[A-Za-z0-9_~-]{6,90}$/.test(d.restauranteUid)) {
+  const mc = await modoCentral(env), cen = retenido(mc, d);
+  if (!cen && d && typeof d.restauranteUid === "string" && /^[A-Za-z0-9_~-]{6,90}$/.test(d.restauranteUid)) {
     try { await pushRestaurante(env, d.restauranteUid, id, d); } catch (_) {}
   }
   const p = (d && d.pedido) || {};
@@ -410,8 +431,8 @@ async function avisarSolicitudNueva(env, id, d) {
   const ciudadRuta = typeof ((d && d.ciudadRuta) || p.ciudadRuta) === "string" ? String((d && d.ciudadRuta) || p.ciudadRuta).slice(0, 30) : "";
   const cuerpo = quiere ? quiere + (p.origen ? " · de " + recorta(p.origen, 60) : "") : "Hay una solicitud de pedido";
   const [adm, rep] = await Promise.all([
-    avisarAdmins(env, { titulo: (p.consulta ? "💬 Consulta · " : p.ventaExpres ? "💰 Venta exprés · " : "📥 ") + nombre, cuerpo, data: { tipo: "sol_nuevo", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }),
-    p.consulta ? Promise.resolve({ ok: false, omitido: "consulta" }) : avisarRepartidores(env, { titulo: "📥 Nueva solicitud · " + nombre, cuerpo, canal: "pedidos", data: { tipo: "solicitud", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }, ciudadRuta)
+    avisarAdmins(env, { titulo: (cen ? "🧭 CENTRAL · " : p.consulta ? "💬 Consulta · " : p.ventaExpres ? "💰 Venta exprés · " : "📥 ") + nombre, cuerpo, data: { tipo: "sol_nuevo", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }),
+    p.consulta ? Promise.resolve({ ok: false, omitido: "consulta" }) : cen ? Promise.resolve({ ok: false, omitido: "modo central" }) : avisarRepartidores(env, { titulo: "📥 Nueva solicitud · " + nombre, cuerpo, canal: "pedidos", data: { tipo: "solicitud", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }, ciudadRuta)
   ]);
   return { ok: !!(adm.ok || rep.ok), admins: adm, repartidores: rep, error: (adm.ok || rep.ok) ? undefined : (adm.error || rep.error) };
 }
@@ -637,6 +658,7 @@ export default {
       if (b.accion === "difusion") return await accionDifusion(b, idToken, env);
       if (b.accion === "admin_chat") return await accionAdminChat(b, idToken, env);
       if (b.accion === "estado_pedido") return await accionEstadoPedido(b, idToken, env);
+      if (b.accion === "liberar_rest") return await accionLiberarRest(b, idToken, env);
       if (b.accion === "cliente_llego") return await accionClienteLlego(b, idToken, env);
       return await accionAdmin(b, idToken, env);
     } catch (err) {
