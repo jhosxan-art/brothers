@@ -14,10 +14,10 @@
 
   function pintarBoton() {
     if (!btn) return;
-    btn.style.background = MC.activo ? "#ff6d00" : "#5b6770";
+    btn.style.background = MC.activo ? "#1E9B5A" : "#5b6770";
     btn.style.color = "#fff";
     btn.textContent = MC.activo ? "🧭 Central ON" : "🧭 Central OFF";
-    btn.title = MC.activo ? "Los pedidos nuevos caen solo al admin" : "Los pedidos caen a todos como siempre";
+    btn.title = MC.activo ? "ACTIVO: solo el admin recibe los pedidos nuevos" : "APAGADO: los pedidos caen a todos los repartidores";
   }
   function boton() {
     const cab = document.querySelector(".sa-cab-sol");

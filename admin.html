@@ -246,12 +246,19 @@
     nav.tabs { grid-auto-columns: minmax(0, 1fr) !important; }
     nav.tabs button { min-width: 0; display: flex; align-items: center; justify-content: center; text-align: center; white-space: nowrap; font-size: 11.5px; padding: 0 2px; }
     nav.tabs button .sa-badge, nav.tabs button .badge-nav { position: absolute; top: 3px; right: 4px; margin: 0; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+    /* PULIDO · filtros de Solicitudes en 2×2 (antes se cortaban y había que deslizar) */
+    @media (max-width: 560px) { body.admin #panelSolicitudes .sa-filtros { display: grid !important; grid-template-columns: 1fr 1fr !important; overflow: visible !important; } .sa-filtros button { width: 100%; justify-content: center; } }
+    /* PULIDO · botones laterales del mapa: «Repartidores» ya no se parte */
+    .herr { width: 62px; }
+    .herr small { font-size: 8.5px; letter-spacing: -.03em; white-space: nowrap; max-width: 100%; }
+    /* PULIDO · Promociones: Todos / Restaurantes / Clientes en una fila, iguales */
+    #prDest { display: flex; flex-wrap: nowrap; gap: 6px; }
+    #prDest button { flex: 1 1 0; width: auto; min-width: 0; padding: 9px 4px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     /* PULIDO · seguridad general contra desbordes */
     #panelSolicitudes, #panelEquipo, #panelChats, #panelPedidos, #panelMapa { overflow-wrap: anywhere; }
     .barra-marca .titulo { min-width: 0; }
     .barra-marca .titulo strong, .barra-marca .titulo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sa-acc { display: flex; flex-wrap: wrap; gap: 8px; }
-    .sa-acc > button { flex: 1 1 auto; min-width: 96px; height: 40px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+    .sa-acc > button { display: inline-flex; align-items: center; justify-content: center; text-align: center; min-width: 0; }
   </style>
 </head>
 <body class="admin">
@@ -293,7 +300,7 @@
         <!-- Buscador: ciudades, barrios, direcciones, negocios, coordenadas o enlaces de Google Maps -->
         <div class="buscador">
           <form id="formBusq" autocomplete="off">
-            <input id="busq" type="search" placeholder="Buscar ciudad, dirección, negocio o coordenadas" enterkeyhint="search" aria-label="Buscar en el mapa">
+            <input id="busq" type="search" placeholder="Buscar ciudad, negocio o dirección" enterkeyhint="search" aria-label="Buscar en el mapa">
           </form>
           <div id="resBusq" class="res-busq oculto"></div>
         </div>
