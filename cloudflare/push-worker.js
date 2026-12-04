@@ -271,6 +271,27 @@ async function accionEstadoPedido(b, idToken, env) {
 
 /* NUEVO · El repartidor tocó «📢 Avisar» → push PRIORITARIO al cliente (canal «llegada» con voz «SU PEDIDO HA LLEGADO») aunque tenga la app cerrada */
 /* NUEVO · El admin (modo central) envía el pedido a la app del negocio: push inmediato al restaurante */
+/* NUEVO · Al APAGAR el modo central: los pedidos que estaban retenidos (ya conversados o no) se avisan a los repartidores */
+async function accionCentralOff(b, idToken, env) {
+  const uid = await uidDeSesion(idToken, env);
+  if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
+  if (!(await esAdmin(uid, env))) return json({ ok: false, error: "Solo el administrador" }, 403);
+  const desde = Number(b.desde) || 0;
+  let n = 0;
+  for (const est of ["nuevo", "atendido"]) {
+    const todas = (await dbLeerQ(env, "solicitudes_entrantes", "orderBy=" + encodeURIComponent('"estado"') + "&equalTo=" + encodeURIComponent('"' + est + '"') + "&limitToLast=40")) || {};
+    for (const [id, d] of Object.entries(todas)) {
+      if (n >= 10) break;
+      if (!d || typeof d !== "object" || d.repartidorUid || (d.pedido && d.pedido.consulta) || !/^sol_[A-Za-z0-9_-]{8,64}$/.test(id)) continue;
+      if ((Number(d.creado || d.ts) || 0) < desde || Date.now() - (Number(d.creado) || 0) > EDAD_MAXIMA_MS) continue;
+      const p = d.pedido || {}, nombre = recorta(d.nombre || "Cliente", 40), quiere = recorta(p.quiere || "", 160);
+      const ciudadRuta = typeof (d.ciudadRuta || p.ciudadRuta) === "string" ? String(d.ciudadRuta || p.ciudadRuta).slice(0, 30) : "";
+      await avisarRepartidores(env, { titulo: "📥 Pedido disponible · " + nombre, cuerpo: quiere || "Hay un pedido disponible", canal: "pedidos", data: { tipo: "solicitud", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }, ciudadRuta);
+      n++;
+    }
+  }
+  return json({ ok: true, avisados: n });
+}
 async function accionLiberarRest(b, idToken, env) {
   const uid = await uidDeSesion(idToken, env);
   if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
@@ -658,6 +679,7 @@ export default {
       if (b.accion === "difusion") return await accionDifusion(b, idToken, env);
       if (b.accion === "admin_chat") return await accionAdminChat(b, idToken, env);
       if (b.accion === "estado_pedido") return await accionEstadoPedido(b, idToken, env);
+      if (b.accion === "central_off") return await accionCentralOff(b, idToken, env);
       if (b.accion === "liberar_rest") return await accionLiberarRest(b, idToken, env);
       if (b.accion === "cliente_llego") return await accionClienteLlego(b, idToken, env);
       return await accionAdmin(b, idToken, env);
