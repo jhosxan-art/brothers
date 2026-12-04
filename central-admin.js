@@ -48,6 +48,41 @@
       avisar(r && r.ok ? "📲 Enviado a la app del negocio ✓" : "📲 Enviado a la app del negocio (sin push: " + ((r && r.error) || "revisa el Worker") + ")");
     } catch (e) { avisar("No se pudo enviar: " + (e.code || e.message)); }
   };
+  /* CHAT DEL ADMIN COMO UN REPARTIDOR MÁS: caja de escribir dentro del visor de la solicitud. Al primer mensaje el pedido pasa a «atendido» (así el cliente puede contestar) */
+  let visorId = null;
+  function cajaChat() {
+    const pie = document.querySelector("#modalSolicitud .sa-footer"); if (!pie) return null;
+    let f = document.getElementById("cenChat");
+    if (!f) {
+      f = document.createElement("form"); f.id = "cenChat"; f.autocomplete = "off";
+      f.style.cssText = "display:flex;gap:8px;align-items:center;margin:0 0 8px";
+      f.innerHTML = '<input id="cenTxt" type="text" maxlength="600" placeholder="Escribe al cliente…" enterkeyhint="send" style="flex:1;min-width:0;height:46px;padding:0 14px;border:1.5px solid #D5DCE3;border-radius:23px;font:inherit;font-size:15px;background:#fff;color:#0E141B">'
+        + '<button id="cenEnv" type="submit" aria-label="Enviar" style="flex:none;width:46px;height:46px;border:0;border-radius:50%;background:#1E9B5A;color:#fff;font-size:20px;line-height:1;display:grid;place-items:center;padding:0">➤</button>';
+      pie.insertBefore(f, pie.firstChild);
+      f.addEventListener("submit", enviar);
+    }
+    const lec = pie.querySelector(".sa-lectura"); if (lec) lec.style.display = "none";
+    return f;
+  }
+  async function enviar(ev) {
+    ev.preventDefault();
+    const id = visorId, inp = document.getElementById("cenTxt"); if (!id || !inp) return;
+    const texto = inp.value.trim().slice(0, 600); if (!texto) return;
+    const base = "solicitudes_entrantes/" + id, TS = firebase.database.ServerValue.TIMESTAMP;
+    inp.value = "";
+    try {
+      const est = (await db.ref(base + "/estado").once("value")).val();
+      if (est === "entregado" || est === "cancelado") { inp.value = texto; return avisar("Ese pedido ya terminó."); }
+      const k = db.ref(base + "/mensajes").push().key, c = {};
+      c["mensajes/" + k] = { de: "admin", tipo: "texto", texto, ts: TS };
+      c.ultimoMensaje = texto.slice(0, 80); c.ultimoDe = "admin"; c.ts = TS;
+      if (est === "nuevo") { c.estado = "atendido"; c.repartidorNombre = "Central"; c.atendidoTs = TS; }   // el cliente solo puede contestar cuando el pedido está atendido
+      await db.ref(base).update(c);
+    } catch (e) { inp.value = texto; alert("No se pudo enviar: " + (e.code || e.message)); }
+    inp.focus();
+  }
+  window.addEventListener("visor-abierto", (e) => { visorId = e.detail && e.detail.id; setTimeout(cajaChat, 0); });
+
   function iniciar() {
     db.ref("configuracion/modoCentral").on("value", (s) => {
       const v = s.val(); MC.activo = !!(v && v.activo === true); MC.desde = v ? Number(v.desde) || 0 : 0;

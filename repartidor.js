@@ -3902,7 +3902,7 @@ const ChatsEntrantes = (() => {
   const termino = (d) => !!d && (d.estado === "entregado" || d.estado === "cancelado");
   const omitida = (d) => !!(d && d.omitidoPor && uidActual && d.omitidoPor[uidActual]);
   /* MODO CENTRAL (admin): con él activo, los pedidos NUEVOS no caen a los repartidores; solo les llegan cuando el admin se los asigna */
-  let modoC = { activo: false, desde: 0 }, refMC = null;
+  let modoC = { activo: false, desde: 0 }, refMC = null, modoListo = false, pendSnap = null;
   const retenidoCentral = (d) => modoC.activo && !(d.rest && d.rest.liberado) && (Number(d.creado || d.ts) || 0) >= modoC.desde;
   const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !(d.pedido && d.pedido.consulta) && !termino(d) && !omitida(d) && !retenidoCentral(d) && CiudadRep.visible(d);
   const mio = (d) => !!d && typeof d === "object" && !!uidActual && d.repartidorUid === uidActual && !termino(d);
@@ -3975,9 +3975,9 @@ const ChatsEntrantes = (() => {
     cargada = false;
     try { refMC && refMC.off(); } catch (_) {}
     refMC = db.ref("configuracion/modoCentral");
-    refMC.on("value", (m) => { const v = m.val(); modoC = v && v.activo === true ? { activo: true, desde: Number(v.desde) || 0 } : { activo: false, desde: 0 }; if (cargada) { try { pintarLista(); pintarMapa(); actualizarNav(); } catch (_) {} } }, () => {});
+    refMC.on("value", (m) => { const v = m.val(); modoC = v && v.activo === true ? { activo: true, desde: Number(v.desde) || 0 } : { activo: false, desde: 0 }; if (!modoListo) { modoListo = true; if (pendSnap) { const x = pendSnap; pendSnap = null; alLista(x); } } if (cargada) { try { pintarLista(); pintarMapa(); actualizarNav(); } catch (_) {} } }, () => {});
     consulta = db.ref(RAIZ).limitToLast(60);
-    consulta.on("value", (s) => {
+    const alLista = (s) => {
       lista = s.val() || {};
       revisarCambios();
       if (abiertoId && !mio(lista[abiertoId])) cerrarConversacion();
@@ -3990,10 +3990,15 @@ const ChatsEntrantes = (() => {
       marcarConPedido();
       actualizarNav();
       barrerPush();   // pedido tomado (por mí o por otro), cancelado o ya no disponible: se quita su push
-    }, (e) => {
+    };
+    const alError = (e) => {
       lista = {};
       pintarLista(e && e.code === "PERMISSION_DENIED" ? "Faltan permisos en Firebase para leer los chats (reglas)." : "No se pudieron cargar los chats.");
-    });
+    };
+    /* No se procesa la lista hasta saber si el modo central está activo (así un pedido retenido nunca suena ni se muestra al arrancar) */
+    pendSnap = null; modoListo = false;
+    consulta.on("value", (s) => { if (modoListo) alLista(s); else pendSnap = s; }, alError);
+    setTimeout(() => { if (!modoListo) { modoListo = true; if (pendSnap) { const x = pendSnap; pendSnap = null; alLista(x); } } }, 3000);
   }
   function detener(conservarFactura) {
     if (consulta) { consulta.off(); consulta = null; }
