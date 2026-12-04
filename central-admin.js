@@ -5,7 +5,7 @@
    ============================================================ */
 (() => {
   "use strict";
-  if (typeof db === "undefined" || typeof firebase === "undefined") return;
+  if (typeof db === "undefined" || typeof auth === "undefined" || typeof firebase === "undefined") return;
   const URL_PUSH = "https://brothers-push.jhosxan.workers.dev";
   const MC = window.ModoCentral = { activo: false, desde: 0 };
   let btn = null;
@@ -31,9 +31,9 @@
     const on = !MC.activo;
     if (!confirm(on ? "¿ACTIVAR modo central?\n\nLos pedidos NUEVOS de la app cliente caerán solo a ti (no a repartidores ni negocios) hasta que tú los envíes o asignes." : "¿DESACTIVAR modo central?\n\nLos pedidos vuelven a caer a todos como antes. Los pedidos que ya tienes en mano siguen igual.")) return;
     try {
-      await db.ref("configuracion/modoCentral").set({ activo: on, desde: firebase.database.ServerValue.TIMESTAMP, por: String((firebase.auth().currentUser || {}).uid || "").slice(0, 40) });
+      await db.ref("configuracion/modoCentral").set({ activo: on, desde: firebase.database.ServerValue.TIMESTAMP, por: String((auth.currentUser || {}).uid || "").slice(0, 40) });
       avisar(on ? "🧭 Modo central ACTIVADO" : "🧭 Modo central apagado");
-    } catch (e) { avisar("No se pudo cambiar: " + (e.code || e.message)); }
+    } catch (e) { alert("No se pudo cambiar el modo central: " + (e.code || e.message)); }
   }
   /* Enviar el pedido a la app del negocio: lo muestra en restaurante.html y le manda el push invasivo */
   MC.liberar = async (id) => {
@@ -41,7 +41,7 @@
       await db.ref("solicitudes_entrantes/" + id + "/rest/liberado").set(firebase.database.ServerValue.TIMESTAMP);
       let r = null;
       try {
-        const idToken = await firebase.auth().currentUser.getIdToken();
+        const idToken = await auth.currentUser.getIdToken();
         const x = await fetch(URL_PUSH, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken }, body: JSON.stringify({ accion: "liberar_rest", solicitud: id }) });
         r = await x.json().catch(() => ({}));
       } catch (_) {}
