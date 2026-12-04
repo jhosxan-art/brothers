@@ -3903,7 +3903,7 @@ const ChatsEntrantes = (() => {
   const omitida = (d) => !!(d && d.omitidoPor && uidActual && d.omitidoPor[uidActual]);
   /* MODO CENTRAL (admin): con él activo, los pedidos NUEVOS no caen a los repartidores; solo les llegan cuando el admin se los asigna */
   let modoC = { activo: false, desde: 0 }, refMC = null, modoListo = false, pendSnap = null;
-  const retenidoCentral = (d) => modoC.activo && !(d.rest && d.rest.liberado) && (Number(d.creado || d.ts) || 0) >= modoC.desde;
+  const retenidoCentral = (d) => modoC.activo && (Number(d.creado || d.ts) || 0) >= modoC.desde;
   const libre = (d) => !!d && typeof d === "object" && !d.repartidorUid && !(d.pedido && d.pedido.consulta) && !termino(d) && !omitida(d) && !retenidoCentral(d) && CiudadRep.visible(d);
   const mio = (d) => !!d && typeof d === "object" && !!uidActual && d.repartidorUid === uidActual && !termino(d);
   const sinLeerTotal = () => Object.keys(sinLeer).reduce((t, k) => t + (mio(lista[k]) ? sinLeer[k] : 0), 0);

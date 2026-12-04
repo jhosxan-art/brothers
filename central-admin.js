@@ -32,7 +32,13 @@
     if (!confirm(on ? "¿ACTIVAR modo central?\n\nLos pedidos NUEVOS de la app cliente caerán solo a ti (no a repartidores ni negocios) hasta que tú los envíes o asignes." : "¿DESACTIVAR modo central?\n\nLos pedidos vuelven a caer a todos como antes. Los pedidos que ya tienes en mano siguen igual.")) return;
     try {
       await db.ref("configuracion/modoCentral").set({ activo: on, desde: firebase.database.ServerValue.TIMESTAMP, por: String((auth.currentUser || {}).uid || "").slice(0, 40) });
-      avisar(on ? "🧭 Modo central ACTIVADO" : "🧭 Modo central apagado");
+      avisar(on ? "🧭 Modo central ACTIVADO" : "🧭 Modo central apagado: los pedidos ya están disponibles para los repartidores");
+      if (!on) {   // aviso push a los repartidores de lo que estaba retenido
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          await fetch(URL_PUSH, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + idToken }, body: JSON.stringify({ accion: "central_off", desde: MC.desde }) });
+        } catch (_) {}
+      }
     } catch (e) { alert("No se pudo cambiar el modo central: " + (e.code || e.message)); }
   }
   /* Enviar el pedido a la app del negocio: lo muestra en restaurante.html y le manda el push invasivo */
