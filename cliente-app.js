@@ -2712,7 +2712,7 @@
       await refSolicitud.update({ estado: "cancelado", canceladoPor: "cliente", ts: firebase.database.ServerValue.TIMESTAMP });
     } catch (e) {
       btn.disabled = false;
-      mostrarError("No se pudo cancelar: " + (e.code || e.message));
+      mostrarError(e && e.code === "PERMISSION_DENIED" ? "No se pudo cancelar desde aquí: tu pedido ya está en proceso. Escríbenos por el chat y la central lo cancela." : "No se pudo cancelar: " + (e.code || e.message));
     }
   });
 

@@ -2154,12 +2154,14 @@ const SolicitudesAdmin = (() => {
         fEnt.type = "button"; fEnt.title = "Forzar entregado";
         fEnt.addEventListener("click", () => forzarEstadoSolicitud(k, "entregado"));
         acc.appendChild(fEnt);
+      }
+      if (!finalizada) {   // el admin puede cancelar CUALQUIER pedido activo, sin importar horario ni si tiene repartidor
         const fCanc = el("button", "peligro", "🚫 Cancelar");
         fCanc.type = "button"; fCanc.title = "Forzar cancelado";
         fCanc.addEventListener("click", () => forzarEstadoSolicitud(k, "cancelado"));
         acc.appendChild(fCanc);
       }
-      if (finalizada) {
+      {   // y eliminar cualquier pedido (activo o terminado)
         const x = el("button", "peligro", "🗑 Eliminar");
         x.type = "button"; x.addEventListener("click", () => borrar([k]));
         acc.appendChild(x);
@@ -2181,9 +2183,10 @@ const SolicitudesAdmin = (() => {
   }
 
   async function borrar(ids) {
-    ids = ids.filter((id) => lista[id] && fin(lista[id]));
-    if (!ids.length) return msg("Solo se pueden eliminar chats entregados o cancelados.", true);
-    if (!confirm("¿Eliminar " + (ids.length === 1 ? "este chat" : ids.length + " chats") + " para siempre?")) return;
+    ids = ids.filter((id) => lista[id]);
+    if (!ids.length) return msg("No encuentro ese chat.", true);
+    const activos = ids.filter((id) => !fin(lista[id])).length;
+    if (!confirm((activos ? "⚠️ " + (activos === 1 ? "Este pedido sigue ACTIVO" : activos + " pedidos siguen ACTIVOS") + " (no está entregado ni cancelado).\n\n" : "") + "¿Eliminar " + (ids.length === 1 ? "este chat" : ids.length + " chats") + " para siempre?")) return;
     msg("Eliminando…");
     try {
       for (let i = 0; i < ids.length; i += 40) {
@@ -2300,10 +2303,10 @@ const SolicitudesAdmin = (() => {
     } else { tel.textContent = ""; tel.classList.add("oculto"); }
     const est = estadoDe(d), v = valoracion(d);
     g("saSub").textContent = est === "nuevo" ? "Sin atender todavía" : est === "atendido" ? "Con pedido · " + cortar(d.repartidorNombre || "un repartidor", 30) : est === "entregado" ? "Entregado" + (d.forzadoPorAdmin ? " · forzado" : "") : "Cancelado" + (d.forzadoPorAdmin ? " · forzado" : "");
-    g("saBorrarUno").classList.toggle("oculto", !fin(d));
+    g("saBorrarUno").classList.remove("oculto");
     const activa = !!d.repartidorUid && !fin(d);
     g("saForzarEnt").classList.toggle("oculto", !activa);
-    g("saForzarCanc").classList.toggle("oculto", !activa);
+    g("saForzarCanc").classList.toggle("oculto", fin(d));
     bloquearEspectador(fin(d));
     const p = d.pedido;
     const r = g("saPedido");
