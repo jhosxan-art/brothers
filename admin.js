@@ -193,7 +193,7 @@ auth.onAuthStateChanged(async (user) => {
   iniciarMonitoreo();
   registrarPushAdmin(user.uid);
   ActivaSiempre.activar(false);
-  Policia.iniciar({ db, mapa: () => mapa, uid: () => auth.currentUser && auth.currentUser.uid, nombre: () => "Brothers (admin)", rol: "admin", pos: () => null });
+  Policia.iniciar({ db, token: () => (auth.currentUser ? auth.currentUser.getIdToken() : null), mapa: () => mapa, uid: () => auth.currentUser && auth.currentUser.uid, nombre: () => "Brothers (admin)", rol: "admin", pos: () => null });
   setTimeout(() => { if (!encuadrePedidosHecho) encuadrarTodosActivos(); }, 1500);
 });
 $("btnSalir").onclick = async () => { if (!confirm("¿Cerrar sesión?")) return; await quitarPushAdmin(); auth.signOut(); };

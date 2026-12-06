@@ -891,7 +891,32 @@
       ],
       "$id": {
         ".write": "auth != null && (root.child('admins').child(auth.uid).exists() || root.child('repartidores').child(auth.uid).exists())",
-        ".validate": "newData.hasChildren(['lat', 'lng', 'ts', 'uid']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('uid').isString() && (data.exists() || newData.child('uid').val() === auth.uid)"
+        ".validate": "newData.hasChildren(['lat', 'lng', 'ts', 'uid']) && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('uid').isString() && (data.exists() || newData.child('uid').val() === auth.uid)",
+        "tipo": {
+          ".validate": "newData.isString() && (newData.val() === 'calle' || newData.val() === 'accidente' || newData.val() === 'reten')"
+        },
+        "lat2": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "lng2": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "creado": {
+          ".validate": "newData.isNumber()"
+        },
+        "pushed": {
+          ".validate": "newData.isBoolean()"
+        },
+        "conf": {
+          "$u": {
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "noEsta": {
+          "$u": {
+            ".validate": "newData.isNumber()"
+          }
+        }
       }
     },
     "calificaciones": {

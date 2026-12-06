@@ -1487,11 +1487,21 @@ function totalConPropina(v) {
   return null;
 }
 /* «+7 IVA/servicio» que el repartidor suma en la factura: el cliente ve UN solo delivery (35 + 7 = 42); aquí solo el repartidor ve el desglose. */
+/* Si un total guardado NO trae el +7 IVA (es justo subtotal + delivery [+ prioridad]), se le suma: así el repartidor ve lo que el cliente pagará al final. El IVA no se detalla al cliente (WhatsApp/chat). */
+function conIvaFaltante(f, total) {
+  try {
+    const n = Number(total); if (!f || !Number.isFinite(n)) return total;
+    const iva = Number(f.ivaExtraMonto) > 0 ? Number(f.ivaExtraMonto) : (Number(f.ivasExtras) || 0) * 7;
+    if (!(iva > 0)) return total;
+    const sinIva = (Number(f.subtotal) || 0) + (Number(f.delivery) || 0) + (Number(f.prioridad) || 0);
+    return Math.abs(n - sinIva) < 0.011 || Math.abs(n - ((Number(f.subtotal) || 0) + (Number(f.delivery) || 0))) < 0.011 ? Math.round((n + iva) * 100) / 100 : total;
+  } catch (_) { return total; }
+}
 function ivaDe(det) { if (!det || typeof det !== "object") return 0; const m = Number(det.ivaMonto); return m > 0 ? m : (Number(det.ivasExtras) || 0) * 7; }
 function totalCobrar(v) {
   const f = v && v.factura; if (!f || typeof f.total !== "number") return null;
   const r2n = (n) => Math.round(n * 100) / 100;
-  let base = f.total;
+  let base = conIvaFaltante(f, f.total);
   try {
     if (v.sub && v.sub.items && v.sub.items.length) { const g = SubFactura.calcular(f, v.sub).gran; if (typeof g === "number" && isFinite(g)) base = g; }
   } catch (_) {}
@@ -2044,7 +2054,7 @@ function escucharAdmin() {
   }, () => {});
   refAdminChat.once("value", () => { adminListo = true; });
 
-  Policia.iniciar({ db, mapa: () => mapa, uid: () => uidActual, nombre: () => usuario || "Repartidor", rol: "repartidor", pos: () => ultimaPos, alVer: () => { if (Camara.getModo() !== "navegacion") { seguirme = false; Camara.refrescarBoton(); } if (vistaActual !== "mapa") irA("mapa", { sinEncuadre: true }); } });   // sin recentrar: así la tarjeta del reporte se abre donde está
+  Policia.iniciar({ db, token: () => (auth.currentUser ? auth.currentUser.getIdToken() : null), mapa: () => mapa, uid: () => uidActual, nombre: () => usuario || "Repartidor", rol: "repartidor", pos: () => ultimaPos, alVer: () => { if (Camara.getModo() !== "navegacion") { seguirme = false; Camara.refrescarBoton(); } if (vistaActual !== "mapa") irA("mapa", { sinEncuadre: true }); } });   // sin recentrar: así la tarjeta del reporte se abre donde está
   if (refLugares) refLugares.off();
   refLugares = db.ref("lugares");
   refLugares.on("value", (s) => { lugares = s.val() || {}; pintarLugares(); if (!$("resBusqRep").classList.contains("oculto")) mostrarBusquedaRep(); }, () => {});
@@ -3434,7 +3444,7 @@ const CobroEntrega = (() => {
 function totalDeViaje(v, token) {
   try { if (v.esChat || /^sol_/.test(token)) { const t = ChatsEntrantes.totalFactura(token); if (t != null) return t; } } catch (_) {}
   const f = v.factura, n = f ? Number(f.totalFinal != null ? f.totalFinal : f.total) : NaN;
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) ? conIvaFaltante(f, n) : null;
 }
 
 async function cerrarViaje(token, estadoFinal) {
@@ -4197,7 +4207,7 @@ const ChatsEntrantes = (() => {
   function totalFactura(id) {
     const f = lista[id] && lista[id].facturaFinal;
     const n = f ? Number(f.totalFinal != null ? f.totalFinal : f.total) : NaN;
-    return Number.isFinite(n) ? n : null;
+    return Number.isFinite(n) ? conIvaFaltante(f, n) : null;
   }
 
   function pintarRutasPendientes() {
