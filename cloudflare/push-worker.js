@@ -272,6 +272,28 @@ async function accionEstadoPedido(b, idToken, env) {
 /* NUEVO · El repartidor tocó «📢 Avisar» → push PRIORITARIO al cliente (canal «llegada» con voz «SU PEDIDO HA LLEGADO») aunque tenga la app cerrada */
 /* NUEVO · El admin (modo central) envía el pedido a la app del negocio: push inmediato al restaurante */
 /* NUEVO · Al APAGAR el modo central: los pedidos que estaban retenidos (ya conversados o no) se avisan a los repartidores */
+/* NUEVO · Reporte en la vía (calle cerrada / accidente / retén): push al máximo a los demás repartidores y al admin */
+const REPORTES = { calle: "🚧 Calle cerrada", accidente: "💥 Accidente en la vía", reten: "🚓 Retén policial" };
+async function accionReporteRuta(b, idToken, env) {
+  const uid = await uidDeSesion(idToken, env);
+  if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
+  const [adm, rep] = await Promise.all([esAdmin(uid, env), esRepartidor(uid, env)]);
+  if (!adm && !rep) return json({ ok: false, error: "No autorizado" }, 403);
+  const id = String(b.reporte || "");
+  if (!/^[-_A-Za-z0-9]{10,40}$/.test(id)) return json({ ok: false, error: "Reporte no válido" }, 400);
+  const d = await dbLeer(env, "alertasPolicia/" + encodeURIComponent(id));
+  if (!d || d.uid !== uid) return json({ ok: false, error: "Ese reporte no es tuyo" }, 403);
+  if (d.pushed) return json({ ok: true, yaAvisado: true });
+  await dbEscribir(env, "alertasPolicia/" + encodeURIComponent(id) + "/pushed", true);
+  const nombre = REPORTES[d.tipo] || "🚨 Reporte en la vía";
+  const titulo = nombre + " · cerca de ti", cuerpo = recorta((d.nombre || "Un repartidor") + " lo reportó. Abre el mapa para verlo.", 120);
+  const data = { tipo: "reporte", reporte: id };
+  const [r1, r2] = await Promise.all([
+    avisarRepartidores(env, { titulo, cuerpo, canal: "pedidos", data, ttl: 900, excluir: uid, tag: "rep_" + id.slice(-8) }),
+    avisarAdmins(env, { titulo: nombre, cuerpo, data, ttl: 900, tag: "rep_" + id.slice(-8) })
+  ]);
+  return json({ ok: !!(r1.ok || r2.ok), repartidores: r1, admins: r2 });
+}
 async function accionCentralOff(b, idToken, env) {
   const uid = await uidDeSesion(idToken, env);
   if (!uid) return json({ ok: false, error: "Sesión no válida" }, 401);
@@ -369,13 +391,14 @@ async function marcarAvisoSolicitud(env, id) {
 /* Push a todos los repartidores con sesión iniciada (guardan repartidores/{uid}/fcmToken y lo borran al salir) */
 async function avisarRepartidores(env, aviso, ciudad) {
   const todos = (await dbLeer(env, "repartidores")) || {};
+  if (aviso.excluir) delete todos[aviso.excluir];
   /* Si el pedido trae ciudadRuta, solo avisa a los repartidores activos en esa ciudad (repartidores/{uid}/ciudad) */
   const lista = Object.entries(todos).filter(([, v]) => v && typeof v.fcmToken === "string" && v.fcmToken.length > 20 && (!ciudad || v.ciudad === ciudad)).map(([uid, v]) => ({ uid, token: v.fcmToken }));
   if (!lista.length) return { ok: false, error: ciudad ? "Ningún repartidor de esa ciudad tiene avisos activados" : "Ningún repartidor tiene avisos activados", enviados: 0 };
   const data = limpiaData(aviso.data);
   let enviados = 0, ultimoError = "";
   await Promise.all(lista.map(async (a) => {
-    const r = await enviarFCM(env, a.token, { titulo: aviso.titulo, cuerpo: aviso.cuerpo, canal: aviso.canal || "pedidos", data });
+    const r = await enviarFCM(env, a.token, { titulo: aviso.titulo, cuerpo: aviso.cuerpo, canal: aviso.canal || "pedidos", data, ttl: aviso.ttl, tag: aviso.tag });
     if (r.ok) enviados++;
     else {
       ultimoError = r.error;
@@ -679,6 +702,7 @@ export default {
       if (b.accion === "difusion") return await accionDifusion(b, idToken, env);
       if (b.accion === "admin_chat") return await accionAdminChat(b, idToken, env);
       if (b.accion === "estado_pedido") return await accionEstadoPedido(b, idToken, env);
+      if (b.accion === "reporte_ruta") return await accionReporteRuta(b, idToken, env);
       if (b.accion === "central_off") return await accionCentralOff(b, idToken, env);
       if (b.accion === "liberar_rest") return await accionLiberarRest(b, idToken, env);
       if (b.accion === "cliente_llego") return await accionClienteLlego(b, idToken, env);
