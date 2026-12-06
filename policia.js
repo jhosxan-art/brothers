@@ -18,7 +18,7 @@
   const VOTOS_QUITAR = 2;            // «ya no está» de otros repartidores para borrarlo (el admin cuenta por 2)
   const CERCA_M = 450;               // aviso cuando te acercas
   let o = null, ref = null, datos = {}, capas = {}, modo = null, hoja = null, banner = null, tm = null, primera = true;
-  let btn = null, onBtn = null, vistos = new Set(), cercaAvisadas = new Set(), previa = null;
+  let btn = null, onBtn = null, vistos = new Set(), cercaAvisadas = new Map(), previa = null;
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -32,7 +32,71 @@
   const hace = (t) => { const m = Math.max(0, Math.round((Date.now() - Number(t || 0)) / 60000)); return m < 1 ? "ahora" : m < 60 ? "hace " + m + " min" : "hace " + Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""); };
   const dist = (a, b) => { const R = 6371000, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lng - a.lng) * r; const x = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
   const aviso = (t) => { try { if (window.toast && typeof window.toast === "function") return window.toast(t); } catch (_) {} const d = document.createElement("div"); d.className = "rrp-toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); };
-  const decir = (t) => { try { if (window.Voz && Voz.hablar) Voz.hablar(t, { forzar: true }); } catch (_) {} };
+  const decir = (t) => {
+    try { if (window.Voz && Voz.hablar) return Voz.hablar(t, { forzar: true }); } catch (_) {}
+    try { if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance(t); u.lang = "es-419"; u.rate = 1.0; speechSynthesis.speak(u); } } catch (_) {}
+  };
+
+  /* ---------- aviso hablado: distancia + punto de referencia ("Cruz Blanca, 200 metros al sur") ---------- */
+  const NOMBRE_VOZ = { calle: "calle cerrada", accidente: "accidente en la vía", reten: "retén policial" };
+  const redondea = (m) => (m < 100 ? Math.max(10, Math.round(m / 10) * 10) : m < 1000 ? Math.round(m / 50) * 50 : Math.round(m / 100) * 100);
+  function distTxt(m) {
+    if (m < 1000) return redondea(m) + " metros";
+    const k = Math.round(m / 100) / 10;
+    return k === 1 ? "1 kilómetro" : String(k).replace(".", " punto ") + " kilómetros";
+  }
+  function rumbo(de, a) {   // dirección de «a» respecto a «de»: norte / sur / este / oeste (como se dan las direcciones en Nicaragua)
+    const dy = (a.lat - de.lat) * 111320, dx = (a.lng - de.lng) * 111320 * Math.cos(de.lat * Math.PI / 180);
+    return Math.abs(dy) >= Math.abs(dx) ? (dy >= 0 ? "norte" : "sur") : (dx >= 0 ? "este" : "oeste");
+  }
+  const BONO = { place_of_worship: 90, hospital: 120, clinic: 60, school: 70, college: 70, university: 70, fuel: 70, bank: 50, pharmacy: 40, marketplace: 80, police: 60, fire_station: 60, supermarket: 70, mall: 90, department_store: 70, park: 70, stadium: 90, cinema: 40, convenience: 20 };
+  const refCache = {};
+  let lugaresCache = null, lugaresTs = 0;
+  async function lugaresBrothers() {
+    try { const l = o.lugares && o.lugares(); if (l && typeof l === "object") return l; } catch (_) {}
+    if (lugaresCache && Date.now() - lugaresTs < 600000) return lugaresCache;
+    try { lugaresCache = (await o.db.ref("lugares").once("value")).val() || {}; lugaresTs = Date.now(); } catch (_) { lugaresCache = lugaresCache || {}; }
+    return lugaresCache;
+  }
+  async function overpass(lat, lng) {
+    const a = "(around:450," + lat + "," + lng + ")";
+    const q = '[out:json][timeout:8];(nwr' + a + '[name][amenity~"^(place_of_worship|school|college|university|fuel|bank|hospital|clinic|pharmacy|marketplace|police|fire_station|cinema)$"];nwr' + a + '[name][shop~"^(supermarket|convenience|mall|department_store)$"];nwr' + a + '[name][leisure~"^(park|stadium)$"];);out center 40;';
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+    try {
+      const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: ctl.signal });
+      if (!r.ok) return [];
+      const j = await r.json();
+      return (j.elements || []).map((e) => { const la = e.lat != null ? e.lat : e.center && e.center.lat, ln = e.lon != null ? e.lon : e.center && e.center.lon, tg = e.tags || {}; return la != null && ln != null && tg.name ? { nombre: tg.name, lat: la, lng: ln, bono: BONO[tg.amenity] || BONO[tg.shop] || BONO[tg.leisure] || 0 } : null; }).filter(Boolean);
+    } catch (_) { return []; } finally { clearTimeout(t); }
+  }
+  /* punto de referencia más útil cerca del reporte: negocios guardados de Brothers + lugares conocidos del mapa */
+  async function referencia(lat, lng) {
+    const cand = [];
+    try { const l = await lugaresBrothers(); Object.keys(l).forEach((k) => { const x = l[k]; if (x && x.nombre && isFinite(x.lat) && isFinite(x.lng)) cand.push({ nombre: String(x.nombre), lat: +x.lat, lng: +x.lng, bono: 50 }); }); } catch (_) {}
+    (await overpass(lat, lng)).forEach((c) => cand.push(c));
+    let mejor = null, mejorS = 1e9;
+    cand.forEach((c) => { const d = dist({ lat, lng }, c); if (d > 450) return; const sc = d - c.bono; if (sc < mejorS) { mejorS = sc; mejor = { nombre: c.nombre, m: d, dir: rumbo(c, { lat, lng }) }; } });
+    return mejor;
+  }
+  const textoRef = (r) => (r.m < 60 ? "a la par de " + r.nombre : r.nombre + ", " + redondea(r.m) + " metros al " + r.dir);
+  async function refTexto(id, d) {
+    if (d.refTxt) return d.refTxt;
+    if (refCache[id] !== undefined) return refCache[id];
+    refCache[id] = "";   // evita consultas repetidas mientras responde
+    const r = await referencia(d.lat, d.lng);
+    refCache[id] = r ? textoRef(r) : "";
+    return refCache[id];
+  }
+  /* «Reporte de retén policial a 1 kilómetro de tu ubicación. Cruz Blanca, 200 metros al sur.» */
+  async function frase(id, d, conDistancia) {
+    let t = "Reporte de " + (NOMBRE_VOZ[d.tipo] || "retén policial");
+    const p = miPunto();
+    if (conDistancia && p) { const m = dist(p, { lat: d.lat, lng: d.lng }); t += m < 60 ? " justo en tu ubicación" : " a " + distTxt(m) + " de tu ubicación"; }
+    if (d.lat2 != null && d.lng2 != null) t += ", tramo de " + distTxt(dist({ lat: d.lat, lng: d.lng }, { lat: d.lat2, lng: d.lng2 }));
+    let r = ""; try { r = await refTexto(id, d); } catch (_) {}
+    return t + (r ? ". " + r : "") + ".";
+  }
+  async function hablarReporte(id, d, conDistancia) { try { decir(await frase(id, d, conDistancia)); } catch (_) { decir("Reporte de " + (NOMBRE_VOZ[d.tipo] || "retén policial")); } }
 
   /* ---------- estilos (clases propias rrp-/policia-rr para no chocar con la hoja de estilos de la página) ---------- */
   function estilos() {
@@ -134,6 +198,7 @@
     try {
       await db_().ref(RUTA + "/" + k).set(d);
       vistos.add(k);
+      referencia(d.lat, d.lng).then((r) => { if (r) db_().ref(RUTA + "/" + k + "/refTxt").set(textoRef(r).slice(0, 120)).catch(() => {}); }).catch(() => {});
       aviso(TIPOS[x.tipo].ico + " Reporte enviado: " + TIPOS[x.tipo].nom);
       push(k);
     } catch (e) { aviso("No se pudo reportar: " + (e.code || e.message)); }
@@ -229,7 +294,8 @@
   function alertaNueva(id, d) {
     const T = tipoDe(d);
     try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch (_) {}
-    decir(T.nom + " reportado");
+    hablarReporte(id, d, true);
+    { const p0 = miPunto(); if (p0) { const m0 = dist(p0, { lat: d.lat, lng: d.lng }); cercaAvisadas.set(id, m0 <= CERCA_M ? 2 : m0 <= 1500 ? 1 : 0); } }   // ya se avisó: no repetir al detectar la cercanía
     const a = document.createElement("div"); a.className = "rrp-alerta"; a.style.setProperty("--rr", T.color);
     a.innerHTML = "<i>" + T.ico + "</i><span><b>" + T.nom + "</b><br>" + esc(d.nombre || "Un repartidor") + " lo reportó</span><button type=\"button\">Ver</button>";
     a.querySelector("button").addEventListener("click", () => { a.remove(); try { if (o.alVer) o.alVer(); const mm = mapa(); if (mm) mm.setView([d.lat, d.lng], Math.max(mm.getZoom(), 16)); } catch (_) {} tarjeta(id); });
@@ -238,8 +304,15 @@
   function revisarCerca() {
     const p = miPunto(); if (!p) return;
     Object.keys(datos).forEach((id) => {
-      const d = datos[id]; if (!vigente(d) || d.uid === miUid() || cercaAvisadas.has(id)) return;
-      if (dist(p, { lat: d.lat, lng: d.lng }) <= CERCA_M) { cercaAvisadas.add(id); decir("Cuidado, " + tipoDe(d).nom + " adelante"); try { navigator.vibrate && navigator.vibrate(300); } catch (_) {} aviso(tipoDe(d).ico + " " + tipoDe(d).nom + " cerca de ti"); }
+      const d = datos[id]; if (!vigente(d) || d.uid === miUid()) return;
+      const m = dist(p, { lat: d.lat, lng: d.lng });
+      const nivel = m <= CERCA_M ? 2 : m <= 1500 ? 1 : 0;   // 1 = a ~1 km (aviso con referencia) · 2 = ya cerca (cuidado)
+      if (!nivel || (cercaAvisadas.get(id) || 0) >= nivel) return;
+      cercaAvisadas.set(id, nivel);
+      try { navigator.vibrate && navigator.vibrate(nivel === 2 ? 400 : 200); } catch (_) {}
+      aviso(tipoDe(d).ico + " " + tipoDe(d).nom + " a " + distTxt(m));
+      if (nivel === 2) frase(id, d, true).then((t) => decir("Cuidado. " + t)).catch(() => decir("Cuidado, " + tipoDe(d).nom + " adelante"));
+      else hablarReporte(id, d, true);
     });
   }
 
@@ -248,7 +321,7 @@
     detener();
     o = opts || {}; if (!o.db) return;
     estilos();
-    primera = true; vistos = new Set(); cercaAvisadas = new Set();
+    primera = true; vistos = new Set(); cercaAvisadas = new Map();
     btn = $("btnPolicia");
     if (btn) {
       btn.title = "Reportar en la vía";

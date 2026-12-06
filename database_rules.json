@@ -916,6 +916,9 @@
           "$u": {
             ".validate": "newData.isNumber()"
           }
+        },
+        "refTxt": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
         }
       }
     },
