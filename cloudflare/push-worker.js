@@ -466,7 +466,7 @@ async function revisarRestaurantes(env) {
 }
 async function avisarSolicitudNueva(env, id, d) {
   const mc = await modoCentral(env), cen = retenido(mc, d);
-  if (!cen && d && typeof d.restauranteUid === "string" && /^[A-Za-z0-9_~-]{6,90}$/.test(d.restauranteUid)) {
+  if (!cen && d && !d.origenRest && typeof d.restauranteUid === "string" && /^[A-Za-z0-9_~-]{6,90}$/.test(d.restauranteUid)) {
     try { await pushRestaurante(env, d.restauranteUid, id, d); } catch (_) {}
   }
   const p = (d && d.pedido) || {};
@@ -475,7 +475,7 @@ async function avisarSolicitudNueva(env, id, d) {
   const ciudadRuta = typeof ((d && d.ciudadRuta) || p.ciudadRuta) === "string" ? String((d && d.ciudadRuta) || p.ciudadRuta).slice(0, 30) : "";
   const cuerpo = quiere ? quiere + (p.origen ? " · de " + recorta(p.origen, 60) : "") : "Hay una solicitud de pedido";
   const [adm, rep] = await Promise.all([
-    avisarAdmins(env, { titulo: (cen ? "🧭 CENTRAL · " : p.consulta ? "💬 Consulta · " : p.ventaExpres ? "💰 Venta exprés · " : "📥 ") + nombre, cuerpo, data: { tipo: "sol_nuevo", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }),
+    avisarAdmins(env, { titulo: (cen ? "🧭 CENTRAL · " : d && d.origenRest ? "🏪 Envío · " : p.consulta ? "💬 Consulta · " : p.ventaExpres ? "💰 Venta exprés · " : "📥 ") + nombre, cuerpo, data: { tipo: "sol_nuevo", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }),
     p.consulta ? Promise.resolve({ ok: false, omitido: "consulta" }) : cen ? Promise.resolve({ ok: false, omitido: "modo central" }) : avisarRepartidores(env, { titulo: "📥 Nueva solicitud · " + nombre, cuerpo, canal: "pedidos", data: { tipo: "solicitud", solicitud: id, nombre, quiere: recorta(p.quiere || "", 120) } }, ciudadRuta)
   ]);
   return { ok: !!(adm.ok || rep.ok), admins: adm, repartidores: rep, error: (adm.ok || rep.ok) ? undefined : (adm.error || rep.error) };
