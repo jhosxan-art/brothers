@@ -796,7 +796,6 @@ document.addEventListener("keydown", (e) => {
   if (!$("modalRt").classList.contains("oculto")) cerrarModal(); else cerrarChat();
 });
 setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classList.add("oculto"); }, 4000);
-})();
 
 
 /* ============================================================
@@ -950,4 +949,6 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
     }
     enviando = false;
   }
+})();
+
 })();
