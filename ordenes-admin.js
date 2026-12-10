@@ -2436,6 +2436,18 @@ const SolicitudesAdmin = (() => {
     }).catch(() => { img.alt = "No se pudo cargar la foto"; });
   }
 
+  let RV = null;
+  function respVisor() {
+    if (RV || typeof Responder === "undefined" || !g("saMsgs")) return RV;
+    RV = Responder.crear({
+      lista: g("saMsgs"), form: () => document.getElementById("cenChat"), input: () => document.getElementById("cenTxt"), selector: ".sa-b",
+      rotulo: (de) => (de === "admin" ? "Tú (Central)" : de === "restaurante" ? "🍔 Restaurante" : de === "repartidor" ? "Repartidor" : "Cliente"),
+      infoDe: (n) => (n.dataset.id ? { id: n.dataset.id, de: n.dataset.de || "", texto: n.dataset.rt || "" } : null)
+    });
+    RV.enlazar();
+    return RV;
+  }
+  window.RespVisor = respVisor;
   function pintarMensaje(m, clave) {
     const c = g("saMsgs"), ts = Number(m.ts) || Date.now(), adm = m.de === "admin", rst = m.de === "restaurante", rep = m.de === "repartidor" || adm || rst;
     const pegado = c.scrollHeight - c.scrollTop - c.clientHeight < 80;
@@ -2443,7 +2455,10 @@ const SolicitudesAdmin = (() => {
     if (dia !== ultDia) { ultDia = dia; c.appendChild(el("div", "sa-dia", etiquetaDia(ts))); }
     const d = lista[visorId] || {};
     const b = el("div", "sa-b" + (rep ? " rep" : ""));
+    if (clave) { b.dataset.id = clave; b.dataset.de = m.de || ""; try { b.dataset.rt = typeof Responder !== "undefined" ? Responder.resumen(m) : ""; } catch (_) {} }
+    respVisor();
     b.appendChild(el("div", "sa-quien", adm ? "Central" : rst ? "🍔 " + cortar((d.pedido && d.pedido.restauranteNombre) || "Restaurante", 40) : rep ? cortar(d.repartidorNombre || "Repartidor", 40) : cortar(d.nombre || "Cliente", 40)));
+    if (m.resp && RV) { const ci = RV.cita(m.resp); if (ci) b.appendChild(ci); }
     if (m.tipo === "factura" && m.factura && typeof m.factura === "object") {
       b.classList.add("fac");
       b.appendChild(tarjetaFactura(m.factura));
@@ -2731,9 +2746,9 @@ const ChatMessenger = (() => {
     /* Burbujas del repartidor: si cambió el chat abierto o llegó la foto, se rehace el avatar de cada burbuja. */
     c.querySelectorAll(".burbuja.ajena").forEach((b) => {
       const av = b.querySelector(":scope > .msg-av");
-      if (av && b.dataset.av === cx.uid && (!!foto(cx.uid)) === av.classList.contains("con-foto")) return;
+      if (av && b.dataset.avm === cx.uid && (!!foto(cx.uid)) === av.classList.contains("con-foto")) return;
       if (av) av.remove();
-      b.dataset.av = cx.uid; b.classList.add("con-av"); b.appendChild(avatar("msg-av", cx));
+      b.dataset.avm = cx.uid; b.classList.add("con-av"); b.appendChild(avatar("msg-av", cx));
     });
   }
   const pedir = () => { if (!prog) { prog = true; requestAnimationFrame(decorar); } };

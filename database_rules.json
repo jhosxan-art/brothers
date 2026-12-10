@@ -943,7 +943,7 @@
       ".read": "auth != null && (root.child('admins').child(auth.uid).exists() || root.child('repartidores').child(auth.uid).exists())",
       "$solicitudId": {
         ".read": "auth != null && auth.token.firebase.sign_in_provider === 'anonymous' && $solicitudId.matches(/^sol_[A-Za-z0-9_-]{8,64}$/)",
-        ".write": "auth != null && (root.child('admins').child(auth.uid).exists() || (auth.token.firebase.sign_in_provider === 'anonymous' && $solicitudId.matches(/^sol_[A-Za-z0-9_-]{8,64}$/) && !data.exists() && newData.child('estado').val() === 'nuevo' && !newData.child('repartidorUid').exists() && !newData.child('mensajes').exists() && newData.child('clienteId').isString() && $solicitudId === 'sol_' + newData.child('clienteId').val() && newData.child('nombre').isString() && newData.child('nombre').val().length >= 2 && newData.child('nombre').val().length <= 24))",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).exists() || (auth.token.firebase.sign_in_provider === 'anonymous' && $solicitudId.matches(/^sol_[A-Za-z0-9_-]{8,64}$/) && !data.exists() && newData.child('estado').val() === 'nuevo' && !newData.child('repartidorUid').exists() && !newData.child('mensajes').exists() && newData.child('clienteId').isString() && $solicitudId === 'sol_' + newData.child('clienteId').val() && newData.child('nombre').isString() && newData.child('nombre').val().length >= 2 && newData.child('nombre').val().length <= 24) || (root.child('restaurantes').child(auth.uid).exists() && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && $solicitudId.matches(/^sol_[A-Za-z0-9_-]{8,64}$/) && newData.child('estado').val() === 'nuevo' && newData.child('origenRest').val() === auth.uid && (newData.child('restauranteUid').val() === auth.uid || newData.child('restauranteUid').val().beginsWith(auth.uid + '~')) && !newData.child('repartidorUid').exists() && !newData.child('mensajes').exists() && newData.child('clienteId').isString() && $solicitudId === 'sol_' + newData.child('clienteId').val() && newData.child('nombre').isString() && newData.child('nombre').val().length >= 2))",
         "clienteId": {
           ".validate": "newData.isString() && newData.val().length >= 8 && newData.val().length <= 64"
         },
@@ -1393,6 +1393,17 @@
             "factura": {},
             "$otro": {
               ".validate": false
+            },
+            "resp": {
+              ".validate": "newData.hasChildren(['id', 'texto']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && newData.child('texto').isString() && newData.child('texto').val().length <= 140",
+              "id": {},
+              "texto": {},
+              "de": {
+                ".validate": "newData.isString() && newData.val().length <= 20"
+              },
+              "$o": {
+                ".validate": false
+              }
             }
           }
         },
@@ -1493,6 +1504,9 @@
           "$otro": {
             ".validate": false
           }
+        },
+        "origenRest": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
         }
       }
     },
@@ -2097,6 +2111,22 @@
         },
         "ts": {
           ".validate": "newData.isNumber()"
+        },
+        "$otro": {
+          ".validate": false
+        }
+      }
+    },
+    "envioContacto": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
+      "$sid": {
+        ".write": "auth != null && $sid.matches(/^sol_[A-Za-z0-9_-]{8,64}$/) && !data.exists() && root.child('restaurantes').child(auth.uid).exists() && root.child('solicitudes_entrantes').child($sid).child('origenRest').val() === auth.uid",
+        ".validate": "newData.hasChildren(['tel', 'ts']) && newData.child('tel').isString() && newData.child('tel').val().length >= 7 && newData.child('tel').val().length <= 20 && newData.child('ts').isNumber()",
+        "tel": {},
+        "ts": {},
+        "nombre": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
         },
         "$otro": {
           ".validate": false

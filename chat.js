@@ -29,6 +29,7 @@ const Chat = (() => {
   let refLeido = null, lect = {}, tLeido = 0, tmLeido = null;   // confirmación de lectura: lect = { cliente: ts, repartidor: ts, admin: ts }
   let refTyping = null, typingOtro = 0, tmTyping = null, tUltTyping = 0, tmEscribiendo = null;
   let subtituloBase = "";
+  let RESP = null, cacheMsg = {};   // responder mensajes (swipe)
   const q = (id) => el.querySelector("#" + id);
 
   // El sonido y la voz viven en voz.js (se desbloquean con el primer toque)
@@ -64,13 +65,21 @@ const Chat = (() => {
       if (!t) return;
       q("chatTexto").value = "";
       apagarTypingPropio();
-      enviar(t, null).catch((err) => aviso("No se pudo enviar: " + err.message));
+      enviarOk(t, null).catch((err) => aviso("No se pudo enviar: " + err.message));
     };
+    if (typeof Responder !== "undefined") {
+      RESP = Responder.crear({
+        lista: q("chatLista"), form: q("chatForm"), input: q("chatTexto"), selector: ".burbuja",
+        rotulo: (de) => (de === yo ? "Tú" : de === "cliente" ? "Cliente" : de === "admin" ? "Brothers" : (ctx.nombreRepartidor || "Repartidor")),
+        infoDe: (n) => { const m = cacheMsg[n.dataset.id]; return m ? { id: n.dataset.id, de: m.de, texto: Responder.resumen(m) } : null; }
+      });
+      RESP.enlazar();
+    }
     q("chatCamara").onclick = abrirCamara;
     q("chatArchivo").onchange = async (e) => {
       const f = e.target.files[0]; e.target.value = "";
       if (!f) return;
-      try { aviso("Enviando foto…"); await enviar("", await comprimir(f)); aviso(""); }
+      try { aviso("Enviando foto…"); await enviarOk("", await comprimir(f)); aviso(""); }
       catch (err) { aviso("No se pudo enviar la foto: " + err.message); }
     };
     // Aviso de "escribiendo…" mientras el usuario teclea
@@ -140,7 +149,7 @@ const Chat = (() => {
       cam.querySelector(".cam-enviar").onclick = async () => {
         const foto = camFoto; if (!foto) return;
         cerrarCam(); camFoto = null;
-        try { aviso("Enviando foto…"); await enviar("", foto); aviso(""); }
+        try { aviso("Enviando foto…"); await enviarOk("", foto); aviso(""); }
         catch (err) { aviso("No se pudo enviar la foto: " + err.message); }
       };
       cam._modoToma = modoToma;
@@ -207,12 +216,13 @@ const Chat = (() => {
   }
 
   // Mismo formato de siempre; sirve también para responder sin abrir el chat (notificación)
-  async function enviarA(tk, de, c, texto, foto, ruta) {
+  async function enviarA(tk, de, c, texto, foto, ruta, resp) {
     const r = ruta || RUTA_CLIENTE;
     const id = db.ref(`${r.chats}/${tk}`).push().key;
     const msg = { de, ts: TS };
     if (texto) msg.texto = texto;
     if (foto) msg.foto = true;
+    if (resp && resp.id) msg.resp = { id: String(resp.id).slice(0, 64), de: String(resp.de || "").slice(0, 20), texto: String(resp.texto || "").slice(0, 120) };
     const upd = {};
     upd[`${r.chats}/${tk}/${id}`] = msg;
     upd[`${r.resumen}/${tk}`] = {
@@ -223,10 +233,12 @@ const Chat = (() => {
     await db.ref().update(upd);
   }
   /* opciones.alEnviar({ texto, foto }) se llama después de enviar bien (el administrador lo usa para mandar el aviso push) */
-  const enviar = (texto, foto) => enviarA(token, yo, ctx, texto, foto, R).then((r) => {
+  const enviar = (texto, foto) => { const rs = RESP ? RESP.resp() : null; if (RESP) RESP.limpiar(); return enviarA(token, yo, ctx, texto, foto, R, rs); };
+  const _enviarFin = (pr, texto, foto) => pr.then((r) => {
     try { if (opciones && typeof opciones.alEnviar === "function") opciones.alEnviar({ texto: texto || "", foto: !!foto }); } catch (_) {}
     return r;
   });
+  const enviarOk = (texto, foto) => _enviarFin(enviar(texto, foto), texto, foto);
 
   /* ---------- Confirmación de lectura: ✓ enviado · ✓✓ leído (verde WhatsApp) ---------- */
   const lectorDe = (m) => (m.de === "cliente" || m.de === "admin" ? "repartidor" : (R.leido === "leidosEquipo" ? "admin" : "cliente"));
@@ -311,6 +323,8 @@ const Chat = (() => {
       quien.textContent = m.de === "cliente" ? "Cliente" : m.de === "admin" ? "Brothers" : (ctx.nombreRepartidor || "Repartidor");
       b.appendChild(quien);
     }
+    cacheMsg[id] = m;
+    if (m.resp && RESP) { const ci = RESP.cita(m.resp); if (ci) b.appendChild(ci); }
     if (m.foto) {
       if (!m.texto) b.classList.add("solo-foto");
       const img = document.createElement("img");
@@ -369,7 +383,7 @@ const Chat = (() => {
     opciones = o; token = o.token; yo = o.yo || null; soloLectura = !!o.soloLectura;
     R = Object.assign({}, RUTA_CLIENTE, o.ruta || {});
     if (o.ruta && !o.ruta.leido) R.leido = "leidosEquipo";   // chat administrador ↔ repartidor
-    lect = {};
+    lect = {}; cacheMsg = {}; if (RESP) RESP.limpiar();
     ctx = { pedido: o.pedido, nombreRepartidor: o.nombreRepartidor, nombreCliente: o.nombreCliente };
     titular();
     q("chatForm").classList.toggle("oculto", soloLectura);
@@ -421,7 +435,7 @@ const Chat = (() => {
     if (refTyping) { refTyping.off(); refTyping = null; }
     lect = {}; typingOtro = {}; clearTimeout(tmLeido); clearTimeout(tmTyping); clearTimeout(tmEscribiendo);
     pararCamara(); if (cam) cam.classList.add("oculto");
-    abierto = false; sinLeer = 0;
+    abierto = false; sinLeer = 0; cacheMsg = {}; if (RESP) RESP.limpiar();
     if (el) { el.classList.add("oculto"); q("chatLista").innerHTML = ""; q("chatTexto").value = ""; }
     if (opciones.alNoLeidos) opciones.alNoLeidos(0);
     token = null;

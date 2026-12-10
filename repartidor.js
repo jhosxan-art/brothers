@@ -1595,14 +1595,47 @@ const PedidoRep = (() => {
     try { if (typeof Ordenes !== "undefined" && typeof Ordenes.totalDelivery === "function") { const t = Number(Ordenes.totalDelivery(o)); if (Number.isFinite(t)) return t; } } catch (_) {}
     return Math.round(((Number(o.delivery) || 0) + (Number(o.iva) || 0)) * 100) / 100;
   }
+  /* Total real a cobrar de un pedido del Admin: productos + delivery + prioridad + «+7 IVA extra».
+     Si todavía no hay factura devuelve null (se cobra solo el delivery). */
+  function totalDeFacturaAdmin(p) {
+    try {
+      const d = p && p.detalle; if (!d) return null;
+      const iva = Number(d.ivaMonto) || 0, prio = Number(d.prioridad) || 0;
+      const base = Number(d.total); if (!Number.isFinite(base) || !(base > 0)) return null;
+      const sinIva = (Number(d.subtotal) || 0) + ((Number(d.delivery) || 0) - iva) + prio;
+      const total = Math.abs(base - sinIva) < 0.011 ? base + iva : base;   // si ya traía el IVA no se suma dos veces
+      return { total: Math.round(total * 100) / 100, iva, prio };
+    } catch (_) { return null; }
+  }
+  async function totalCobroAdmin(token, o) {
+    try {
+      const p = (await db.ref("pedidos/" + token).once("value")).val();
+      const t = totalDeFacturaAdmin(p); if (t) return t.total;
+      const r = (await db.ref("ordenes/" + token + "/facturaResumen/total").once("value")).val();
+      if (Number(r) > 0) return Number(r);
+    } catch (_) {}
+    return o ? precioDeOrden(o) : null;
+  }
   /* FASE 2 · Contabilidad: entrega de un pedido enviado por el Admin (origen "admin") */
   async function registrarEntregaAdmin(token, o, fallback) {
     try { Metricas.cerrar(token); } catch (_) {}
     try {
       const p = (await db.ref("pedidos/" + token).once("value")).val() || {};
-      const c = Contabilidad.desdePedido(p, fallback), pago = PagosEntrega[token] || null;
+      const tf = totalDeFacturaAdmin(p);
+      let c = Contabilidad.desdePedido(p, fallback);
+      if (tf && p.detalle) {   /* hay factura: se registra TODO (producto + delivery), no solo el delivery */
+        try {
+          const d = p.detalle, fac = { pedido: p.pedido || o.codigo || "", productos: d.productos || [], subtotal: Number(d.subtotal) || 0,
+            delivery: d.deliveryBase != null ? Number(d.deliveryBase) || 0 : Math.max(0, (Number(d.delivery) || 0) - (Number(d.ivaMonto) || 0)),
+            ivasExtras: Number(d.ivasExtras) || 0, ivaExtraMonto: Number(d.ivaMonto) || 0, prioridad: Number(d.prioridad) || 0, mandadoExtra: Number(d.mandadoExtra) || 0,
+            total: Number(d.totalBase) || 0, totalFinal: tf.total };
+          const c2 = Contabilidad.desdeFacturas(fac, fac);
+          if (c2) c = c2;
+        } catch (_) {}
+      }
+      const pago = PagosEntrega[token] || null;
       delete PagosEntrega[token];
-      CobroEntrega.guardar({ id: token, origen: "admin", cliente: o.cliente || "Cliente", pedido: o.codigo || "", total: fallback }, pago);
+      CobroEntrega.guardar({ id: token, origen: "admin", cliente: o.cliente || "Cliente", pedido: o.codigo || "", total: tf ? tf.total : fallback }, pago);
       await Contabilidad.registrar(db, uidActual, Object.assign({ id: token, origen: "admin", repartidorNombre: usuario, cliente: o.cliente || "Cliente", pedido: o.codigo || "", metodoPago: metodoContable(pago) }, c));
     } catch (_) {}
   }
@@ -1765,7 +1798,7 @@ const PedidoRep = (() => {
     return true;
   }
   return {
-    seguir, soltar, pintarCliente, pintarBoton, posCliente: () => cli, prioridadExtra: () => (aceptado() && prioridad() ? PRIORIDAD_EXTRA : 0), enviarFactura,
+    seguir, soltar, pintarCliente, pintarBoton, posCliente: () => cli, prioridadExtra: () => (aceptado() && prioridad() ? PRIORIDAD_EXTRA : 0), enviarFactura, totalCobro: totalCobroAdmin,
     htmlChat, alClick, abrirChat: abrirChatPedido, responderRapido, noLeidos: () => noLeidos, esMio: (t) => !!id && t === id,
     info: () => (chatDisponible() ? { cliente: nombre(), codigo: codigoApp() } : null),
     id: () => id, abrirFactura, sincronizar: () => { const t = OrdenAdminRep.idSel(); if (t && t !== id) seguir(t); }, facturada: (t) => !!id && t === id && facturada,
@@ -3726,7 +3759,8 @@ OrdenAdminRep.init({
   db, usuario: () => usuario, uid: () => uidActual,
   alCambiar: () => { renderLista(); try { ChatsEntrantes.marcarConPedido(); } catch (_) {} barrerPush(); },
   pedirPago: async (info) => {
-    const pago = await CobroEntrega.pedir({ id: info.id, cliente: info.orden && info.orden.cliente, pedido: info.orden && info.orden.codigo, total: info.orden ? precioDeOrden(info.orden) : null });
+    const totalC = await PedidoRep.totalCobro(info.id, info.orden);   // incluye producto + delivery + «+7 IVA extra»
+    const pago = await CobroEntrega.pedir({ id: info.id, cliente: info.orden && info.orden.cliente, pedido: info.orden && info.orden.codigo, total: totalC });
     if (pago) PagosEntrega[info.id] = pago;
     return pago;
   },
@@ -4859,6 +4893,7 @@ const ChatsEntrantes = (() => {
     $("cnLista").classList.add("oculto");
     $("cnConv").classList.remove("oculto");
     $("cnMsgs").textContent = "";
+    try { if (RESPCN) RESPCN.limpiar(); } catch (_) {}
     vistos.clear(); ultDia = null;
     pintarPedidoInicial(d);
     if (d.estado !== "atendido") {
@@ -5034,12 +5069,27 @@ const ChatsEntrantes = (() => {
       else img.alt = "Foto no disponible";
     }).catch(() => { img.alt = "No se pudo cargar la foto"; });
   }
+  const msgCacheCn = {};
+  let RESPCN = null;
+  function respCn() {
+    if (RESPCN || typeof Responder === "undefined") return RESPCN;
+    RESPCN = Responder.crear({
+      lista: $("cnMsgs"), form: $("cnForm"), input: $("cnInput"), selector: ".cn-b",
+      rotulo: (de) => (de === "repartidor" ? "Tú" : de === "admin" ? "🧭 Central" : de === "restaurante" ? "🍔 Restaurante" : "Cliente"),
+      infoDe: (n) => { const k = n.dataset.id, mm = k && msgCacheCn[k]; return mm ? { id: k, de: mm.de, texto: Responder.resumen(mm) } : null; }
+    });
+    RESPCN.enlazar();
+    return RESPCN;
+  }
   function pintarMensaje(m, clave) {
     const c = $("cnMsgs"), ts = Number(m.ts) || Date.now(), yo = m.de === "repartidor";
     const pegado = c.scrollHeight - c.scrollTop - c.clientHeight < 80 || yo;
     const dia = new Date(ts).toDateString();
     if (dia !== ultDia) { ultDia = dia; c.appendChild(el("div", "cn-dia", etiquetaDia(ts))); }
     const b = el("div", "cn-b" + (yo ? " yo" : ""));
+    if (clave) { b.dataset.id = clave; msgCacheCn[clave] = m; }
+    respCn();
+    if (m.resp && RESPCN) { const ci = RESPCN.cita(m.resp); if (ci) b.appendChild(ci); }
     if (m.tipo === "factura" && m.factura && typeof m.factura === "object") {
       b.classList.add("fac");
       b.appendChild(tarjetaFactura(m.factura));
@@ -5240,6 +5290,7 @@ const ChatsEntrantes = (() => {
     apagarTypingPropio();
     const id = abiertoId, clave = db.ref(RAIZ + "/" + id + "/mensajes").push().key, cambios = {};
     cambios["mensajes/" + clave] = { de: "repartidor", tipo: "texto", texto, ts: TS };
+    { const rs = respCn() && RESPCN.resp(); if (rs) { cambios["mensajes/" + clave].resp = rs; RESPCN.limpiar(); } }
     cambios["ultimoMensaje"] = texto.slice(0, 80);
     cambios["ultimoDe"] = "repartidor";
     cambios["ts"] = TS;

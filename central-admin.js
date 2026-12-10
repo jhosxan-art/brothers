@@ -81,13 +81,33 @@
       if (est === "entregado" || est === "cancelado") { inp.value = texto; return avisar("Ese pedido ya terminó."); }
       const k = db.ref(base + "/mensajes").push().key, c = {};
       c["mensajes/" + k] = { de: "admin", tipo: "texto", texto, ts: TS };
+      { const rv = window.RespVisor && window.RespVisor(), rs = rv && rv.resp(); if (rs) { c["mensajes/" + k].resp = rs; rv.limpiar(); } }
       c.ultimoMensaje = texto.slice(0, 80); c.ultimoDe = "admin"; c.ts = TS;
       if (est === "nuevo") { c.estado = "atendido"; c.repartidorNombre = "Central"; c.atendidoTs = TS; }   // el cliente solo puede contestar cuando el pedido está atendido
       await db.ref(base).update(c);
     } catch (e) { inp.value = texto; alert("No se pudo enviar: " + (e.code || e.message)); }
     inp.focus();
   }
-  window.addEventListener("visor-abierto", (e) => { visorId = e.detail && e.detail.id; setTimeout(cajaChat, 0); });
+  /* Pedido enviado por un NEGOCIO: el teléfono del cliente solo lo ve la central (envioContacto/<id>, regla solo admin) */
+  async function telNegocio(id) {
+    let cx = document.getElementById("cenTel");
+    if (cx) cx.remove();
+    const base = document.getElementById("saMsgs"); if (!base || !id) return;
+    try {
+      const d = (await db.ref("solicitudes_entrantes/" + id + "/origenRest").once("value")).val(); if (!d) return;
+      const c = (await db.ref("envioContacto/" + id).once("value")).val(); if (!c || !c.tel || visorId !== id) return;
+      const dig = String(c.tel).replace(/\D/g, ""), wa = dig.length === 8 ? "505" + dig : dig;
+      cx = document.createElement("div"); cx.id = "cenTel";
+      cx.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 10px;padding:8px 12px;border-radius:12px;background:#FFF8E1;border:1px solid #F0D98A;font-size:14px;font-weight:700";
+      const t = document.createElement("span"); t.textContent = "📞 Cliente del negocio: " + c.tel; t.style.cssText = "flex:1 1 140px;min-width:0;overflow-wrap:anywhere";
+      const a1 = document.createElement("a"); a1.href = "tel:" + c.tel; a1.textContent = "Llamar";
+      const a2 = document.createElement("a"); a2.href = "https://wa.me/" + wa; a2.target = "_blank"; a2.rel = "noopener"; a2.textContent = "WhatsApp";
+      [a1, a2].forEach((a) => { a.style.cssText = "padding:8px 14px;border-radius:10px;background:#1E9B5A;color:#fff;text-decoration:none;font-weight:800"; });
+      cx.appendChild(t); cx.appendChild(a1); cx.appendChild(a2);
+      base.parentNode.insertBefore(cx, base);
+    } catch (_) {}
+  }
+  window.addEventListener("visor-abierto", (e) => { visorId = e.detail && e.detail.id; telNegocio(visorId); try { const rv = window.RespVisor && window.RespVisor(); if (rv) rv.limpiar(); } catch (_) {} setTimeout(cajaChat, 0); });
 
   function iniciar() {
     db.ref("configuracion/modoCentral").on("value", (s) => {

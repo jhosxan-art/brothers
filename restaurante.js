@@ -797,3 +797,157 @@ document.addEventListener("keydown", (e) => {
 });
 setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classList.add("oculto"); }, 4000);
 })();
+
+
+/* ============================================================
+   ENVIAR PEDIDO · el negocio solicita un envío a la central
+   1) elige productos de su menú (con buscador)  2) dirección + teléfono del cliente
+   - Crea solicitudes_entrantes/sol_<id> con items + subtotal (lo que se paga en el negocio).
+   - El teléfono va en envioContacto/<id>: SOLO lo lee la central (admin), no los repartidores.
+   ============================================================ */
+(function () {
+  const st = document.createElement("style");
+  st.textContent =
+    "#btnEnviarPedido{display:flex;align-items:center;justify-content:center;gap:10px;width:calc(100% - 24px);margin:8px 12px;min-height:54px;border:0;border-radius:16px;background:#1E9B5A;color:#fff;font-size:17px;font-weight:800;letter-spacing:.4px;box-shadow:0 4px 12px rgba(30,155,90,.35)}" +
+    ".ep-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.ep-top h2{margin:0;font-size:20px}" +
+    ".ep-x{border:0;background:#EEF1F4;border-radius:50%;width:38px;height:38px;font-size:18px;flex:none}" +
+    ".ep-bus{width:100%;box-sizing:border-box;height:46px;margin:10px 0;padding:0 14px;border:1.5px solid #D0D7DE;border-radius:12px;font-size:16px}" +
+    ".ep-lista{max-height:46vh;overflow:auto;display:grid;gap:8px;padding:2px}" +
+    ".ep-fila{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 12px;border:1.5px solid #E1E6EB;border-radius:14px;background:#fff}" +
+    ".ep-fila.on{border-color:#1E9B5A;background:#F2FBF5}" +
+    ".ep-fila b{display:block;font-size:15px;overflow-wrap:anywhere}.ep-fila small{display:block;color:#57606A;font-size:13px}" +
+    ".ep-fila select{margin-top:6px;max-width:100%;height:36px;border:1.5px solid #D0D7DE;border-radius:10px;font-size:14px;padding:0 6px}" +
+    ".ep-cant{display:flex;align-items:center;gap:6px}.ep-cant button{width:38px;height:38px;border:0;border-radius:50%;background:#EEF1F4;font-size:20px;font-weight:800;line-height:1}" +
+    ".ep-cant button.mas{background:#1E9B5A;color:#fff}.ep-cant span{min-width:22px;text-align:center;font-weight:800;font-size:16px}" +
+    ".ep-pie{position:sticky;bottom:0;margin-top:10px;display:grid;gap:8px;background:#fff;padding-top:8px}" +
+    ".ep-tot{display:flex;justify-content:space-between;font-weight:800;font-size:16px}" +
+    ".ep-chips{display:flex;gap:8px;flex-wrap:wrap}.ep-chips button{flex:1 1 0;min-width:60px;height:42px;border:1.5px solid #D0D7DE;border-radius:12px;background:#fff;font-weight:700}.ep-chips button.on{background:#1E9B5A;color:#fff;border-color:#1E9B5A}" +
+    ".ep-res{padding:8px 12px;border-radius:12px;background:#F6F8FA;font-size:14px;overflow-wrap:anywhere}";
+  document.head.appendChild(st);
+
+  const btn = document.createElement("button");
+  btn.id = "btnEnviarPedido"; btn.type = "button"; btn.textContent = "🛵 ENVIAR PEDIDO";
+  const ref = $("btnVentasExpres") || $("rtFiltros");
+  if (ref && ref.parentNode) ref.parentNode.insertBefore(btn, ref);
+
+  const sel = {};   // platoId → { q, v (índice de variante) }
+  let buscar = "";
+  const platos = () => Object.entries(menu || {}).map(([id, p]) => Object.assign({ id }, p)).filter((p) => p && p.nombre && p.activo !== false);
+  const precioDe = (p, s) => (Array.isArray(p.variantes) && p.variantes.length && p.variantes[s.v || 0] ? Number(p.variantes[s.v || 0].p) : Number(p.precio)) || 0;
+  const nombreDe = (p, s) => (Array.isArray(p.variantes) && p.variantes.length && p.variantes[s.v || 0] ? String(p.nombre) + " (" + p.variantes[s.v || 0].n + ")" : String(p.nombre)).slice(0, 60);
+  function resumen() {
+    const items = [];
+    platos().forEach((p) => { const s = sel[p.id]; if (s && s.q > 0) items.push({ n: nombreDe(p, s), q: s.q, p: Math.round(precioDe(p, s) * 100) / 100 }); });
+    return { items, subtotal: Math.round(items.reduce((a, i) => a + i.p * i.q, 0) * 100) / 100 };
+  }
+
+  btn.onclick = () => {
+    if (!perfil || perfil.abierto !== true) return toast("Abre tu negocio (en línea) para poder enviar pedidos.");
+    if (!platos().length) return toast("Primero agrega platos activos en «Mi menú».");
+    Object.keys(sel).forEach((k) => delete sel[k]); buscar = "";
+    paso1();
+  };
+
+  function paso1() {
+    modal(`<div class="ep-top"><h2>🛵 Enviar pedido</h2><button class="ep-x" type="button" id="epX" aria-label="Cerrar">✕</button></div>
+      <input id="epBus" class="ep-bus" type="search" placeholder="🔎 Buscar producto por nombre" autocomplete="off" value="${esc(buscar)}">
+      <div id="epLista" class="ep-lista"></div>
+      <div class="ep-pie"><div class="ep-tot"><span id="epN">0 productos</span><span id="epT">C$ 0.00</span></div>
+      <button id="epSig" class="primario" type="button">Continuar</button></div>`);
+    $("epX").onclick = cerrarModal;
+    $("epBus").oninput = (e) => { buscar = e.target.value; pintarLista(); };
+    $("epSig").onclick = () => { if (!resumen().items.length) return toast("Elige al menos un producto."); paso2(); };
+    pintarLista();
+  }
+  function pintarLista() {
+    const q = buscar.trim().toLowerCase();
+    const ver = platos().filter((p) => !q || String(p.nombre).toLowerCase().indexOf(q) >= 0 || String(p.cat || "").toLowerCase().indexOf(q) >= 0);
+    $("epLista").innerHTML = ver.length ? ver.map((p) => {
+      const s = sel[p.id] || { q: 0, v: 0 }, tv = Array.isArray(p.variantes) && p.variantes.length;
+      return `<div class="ep-fila ${s.q ? "on" : ""}" data-id="${esc(p.id)}"><div><b>${esc(p.nombre)}</b><small>${esc(money(precioDe(p, s)))}${p.cat ? " · " + esc(p.cat) : ""}</small>` +
+        (tv ? `<select data-v>${p.variantes.map((v, i) => `<option value="${i}" ${i === (s.v || 0) ? "selected" : ""}>${esc(v.n)} · ${esc(money(v.p))}</option>`).join("")}</select>` : "") +
+        `</div><div class="ep-cant">${s.q ? `<button type="button" data-d="-1" aria-label="Quitar uno">−</button><span>${s.q}</span>` : ""}<button type="button" class="mas" data-d="1" aria-label="Agregar uno">+</button></div></div>`;
+    }).join("") : `<p class="rt-vacio">No hay productos con ese nombre.</p>`;
+    totales();
+  }
+  function totales() {
+    const r = resumen(), n = r.items.reduce((a, i) => a + i.q, 0);
+    if ($("epN")) { $("epN").textContent = n + (n === 1 ? " producto" : " productos"); $("epT").textContent = money(r.subtotal); }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("#epLista [data-d]"); if (!b) return;
+    const fila = b.closest("[data-id]"), id = fila.dataset.id, s = sel[id] || (sel[id] = { q: 0, v: 0 });
+    s.q = Math.max(0, Math.min(99, s.q + Number(b.dataset.d)));
+    if (!s.q) delete sel[id];
+    const y = $("epLista").scrollTop; pintarLista(); $("epLista").scrollTop = y;
+  });
+  document.addEventListener("change", (e) => {
+    const v = e.target.closest && e.target.closest("#epLista [data-v]"); if (!v) return;
+    const id = v.closest("[data-id]").dataset.id, s = sel[id] || (sel[id] = { q: 0, v: 0 });
+    s.v = Number(v.value) || 0; if (!s.q) s.q = 1;
+    const y = $("epLista").scrollTop; pintarLista(); $("epLista").scrollTop = y;
+  });
+
+  let prep = 15;
+  function paso2() {
+    const r = resumen();
+    modal(`<div class="ep-top"><h2>📍 Datos de entrega</h2><button class="ep-x" type="button" id="epX" aria-label="Cerrar">✕</button></div>
+      <div class="ep-res">${r.items.map((i) => esc(i.q + " × " + i.n)).join("<br>")}<br><b>A pagar en tu negocio: ${esc(money(r.subtotal))}</b></div>
+      <label>Dirección del cliente<textarea id="epDir" rows="3" maxlength="200" placeholder="Barrio, calle, referencias, color de casa…"></textarea></label>
+      <label>Teléfono del cliente<input id="epTel" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="8888 7777"></label>
+      <small style="display:block;color:#57606A;margin:-2px 0 8px">🔒 El teléfono solo lo ve la central de Brother’s Deliverys.</small>
+      <label>Nota para el repartidor (opcional)<input id="epNota" maxlength="200" placeholder="Ej. cobrar al entregar, sin cebolla…"></label>
+      <strong style="display:block;margin:4px 0 6px">Listo para retirar en</strong>
+      <div class="ep-chips" id="epPrep">${[10, 15, 20, 30].map((m) => `<button type="button" data-m="${m}" class="${m === prep ? "on" : ""}">${m} min</button>`).join("")}</div>
+      <div id="epMsg" class="estado oculto" role="alert"></div>
+      <div class="ep-pie"><button id="epEnv" class="primario" type="button">🛵 Enviar pedido</button><button id="epAtras" class="oscuro" type="button">‹ Volver a los productos</button></div>`);
+    $("epX").onclick = cerrarModal; $("epAtras").onclick = paso1;
+    $("epPrep").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; prep = Number(b.dataset.m); document.querySelectorAll("#epPrep button").forEach((x) => x.classList.toggle("on", x === b)); };
+    $("epEnv").onclick = enviar;
+  }
+
+  let enviando = false;
+  async function enviar() {
+    if (enviando) return;
+    const dir = $("epDir").value.trim().replace(/\s+/g, " "), telRaw = $("epTel").value.trim(), nota = $("epNota").value.trim().slice(0, 200);
+    const tel = telRaw.replace(/[^\d+]/g, ""), dig = tel.replace(/\D/g, "");
+    if (dir.length < 5) return setMsg("epMsg", "Escribe la dirección del cliente (mínimo 5 letras).", "error");
+    if (dig.length < 7 || dig.length > 15) return setMsg("epMsg", "Escribe un teléfono válido del cliente.", "error");
+    const r = resumen(); if (!r.items.length) return setMsg("epMsg", "Elige al menos un producto.", "error");
+    const au = auth.currentUser; if (!au) return setMsg("epMsg", "Sesión no válida. Vuelve a entrar.", "error");
+    enviando = true; $("epEnv").disabled = true; setMsg("epMsg", "Enviando…", "");
+    const TSV = firebase.database.ServerValue.TIMESTAMP;
+    const cid = "env" + au.uid.slice(0, 6) + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const sid = "sol_" + cid;
+    const nombreN = String((perfil && perfil.nombre) || "Negocio").slice(0, 40);
+    const ciudad = perfil && typeof perfil.ciudad === "string" && /^[a-z0-9-]{2,30}$/.test(perfil.ciudad) ? perfil.ciudad : "";
+    const pedido = {
+      quiere: r.items.map((i) => i.q + " × " + i.n).join(", ").slice(0, 1000), origen: nombreN.length >= 2 ? nombreN : "Negocio", modo: "recibe",
+      destino: { tipo: "direccion", texto: dir.slice(0, 200) },
+      servicio: "comida", tipo: "compra", restauranteUid: uid, restauranteNombre: nombreN, items: r.items, subtotal: r.subtotal
+    };
+    if (nota) pedido.nota = nota;
+    if (ciudad) pedido.ciudadRuta = ciudad;
+    const base = {
+      clienteId: cid, nombre: ("🏪 " + nombreN).slice(0, 60), estado: "nuevo", creado: TSV, ts: TSV, ultimoMensaje: "", ultimoDe: "",
+      origenRest: au.uid, restauranteUid: uid,
+      vistaRestaurante: Object.assign({ items: r.items, subtotal: r.subtotal, ts: TSV }, nota ? { nota } : {}),
+      rest: { estado: "aceptado", prepMin: prep, ts: TSV, aceptadoTs: TSV, liberado: TSV },
+      pedido
+    };
+    if (ciudad) base.ciudadRuta = ciudad;
+    try {
+      await db.ref("solicitudes_entrantes/" + sid).set(base);
+      try { await db.ref("envioContacto/" + sid).set({ tel: tel.slice(0, 20), ts: TSV }); } catch (_) {}
+      try { await db.ref("restaurantePedidos/" + uid + "/" + sid).set(TSV); } catch (_) {}
+      try {
+        fetch("https://brothers-push.jhosxan.workers.dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "solicitud_nueva", solicitud: sid }), keepalive: true }).catch(() => {});
+      } catch (_) {}
+      cerrarModal(); toast("✅ Pedido enviado a la central");
+    } catch (e) {
+      $("epEnv").disabled = false;
+      setMsg("epMsg", (e && e.code === "PERMISSION_DENIED") ? "No se pudo enviar: tu negocio debe estar abierto (en línea) y activo. Si ya lo está, avisa a la central." : "No se pudo enviar: " + ((e && (e.code || e.message)) || e), "error");
+    }
+    enviando = false;
+  }
+})();

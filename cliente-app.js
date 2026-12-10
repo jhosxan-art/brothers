@@ -1022,6 +1022,18 @@
     if (seguir) alFinal();
   }
 
+  const msgCache = {};
+  let RESP = null;
+  function respCliente() {
+    if (RESP || typeof Responder === "undefined" || !$("mensajes") || !$("formMensaje")) return RESP;
+    RESP = Responder.crear({
+      lista: $("mensajes"), form: $("formMensaje"), input: $("inMensaje"), selector: ".wa-msg",
+      rotulo: (de) => (de === "cliente" ? "Tú" : de === "admin" ? "🛵 Central" : de === "restaurante" ? "🍔 Restaurante" : "🛵 Repartidor"),
+      infoDe: (n) => { const k = n.dataset.id, mm = k && msgCache[k]; return mm ? { id: k, de: mm.de, texto: Responder.resumen(mm) } : null; }
+    });
+    RESP.enlazar();
+    return RESP;
+  }
   function pintarMensaje(m, clave) {
     const ts = Number(m.ts) || Date.now();
     const yo = m.de === "cliente";
@@ -1031,6 +1043,8 @@
     const burbuja = document.createElement("div");
     burbuja.className = "wa-msg" + (yo ? " yo" : "") + (ultimoDe === m.de ? " cont" : "");
     ultimoDe = m.de;
+    if (clave) { burbuja.dataset.id = clave; msgCache[clave] = m; }
+    respCliente();
 
     if (m.tipo === "factura" && m.factura && typeof m.factura === "object") {
       burbuja.classList.add("factura");
@@ -1059,6 +1073,7 @@
       }
     }
 
+    if (m.resp && RESP) { const ci = RESP.cita(m.resp); if (ci) burbuja.insertBefore(ci, burbuja.querySelector("p, img, .wa-factura") || null); }
     const h = document.createElement("span");
     h.className = "wa-hora";
     h.textContent = hora(ts);
@@ -1144,6 +1159,7 @@
     const ts = firebase.database.ServerValue.TIMESTAMP;
     const cambios = {};
     cambios["mensajes/" + clave] = { de: "cliente", tipo: "texto", texto, ts };
+    { const rs = respCliente() && RESP.resp(); if (rs) { cambios["mensajes/" + clave].resp = rs; RESP.limpiar(); } }
     cambios["ultimoMensaje"] = texto.slice(0, 80);
     cambios["ultimoDe"] = "cliente";
     cambios["ts"] = ts;
