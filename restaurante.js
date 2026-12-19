@@ -821,6 +821,8 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
     ".ep-pie{position:sticky;bottom:0;margin-top:10px;display:grid;gap:8px;background:#fff;padding-top:8px}" +
     ".ep-tot{display:flex;justify-content:space-between;font-weight:800;font-size:16px}" +
     ".ep-chips{display:flex;gap:8px;flex-wrap:wrap}.ep-chips button{flex:1 1 0;min-width:60px;height:42px;border:1.5px solid #D0D7DE;border-radius:12px;background:#fff;font-weight:700}.ep-chips button.on{background:#1E9B5A;color:#fff;border-color:#1E9B5A}" +
+    ".ep-ubic{display:flex;gap:8px;margin:0 0 10px}.ep-ubic-btn{flex:1 1 auto;min-width:0;min-height:48px;border:1.5px dashed #1B9BF0;border-radius:12px;background:#F0F8FF;color:#0b5c9e;font-weight:800;font-size:14px;padding:6px 10px;line-height:1.2}.ep-ubic-btn.on{border-style:solid;border-color:#1E9B5A;background:#F2FBF5;color:#0a5a2a}.ep-ubic-x{flex:none;width:48px;border:0;border-radius:12px;background:#EEF1F4;font-size:18px}" +
+    ".ep-mapa-ov{position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column}.ep-mapa-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid #E1E6EB;font-size:16px}.ep-mapa{flex:1 1 auto;min-height:0}.ep-mapa-pie{padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px;border-top:1px solid #E1E6EB}.ep-mapa-pie small{text-align:center;color:#57606A}.ep-mapa-bot{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ep-mapa-bot button{height:48px;border-radius:12px;font-weight:800;font-size:15px}" +
     ".ep-res{padding:8px 12px;border-radius:12px;background:#F6F8FA;font-size:14px;overflow-wrap:anywhere}";
   document.head.appendChild(st);
 
@@ -843,7 +845,7 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
   btn.onclick = () => {
     if (!perfil || perfil.abierto !== true) return toast("Abre tu negocio (en línea) para poder enviar pedidos.");
     if (!platos().length) return toast("Primero agrega platos activos en «Mi menú».");
-    Object.keys(sel).forEach((k) => delete sel[k]); buscar = "";
+    Object.keys(sel).forEach((k) => delete sel[k]); buscar = ""; ubic = null;
     paso1();
   };
 
@@ -887,7 +889,7 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
     const y = $("epLista").scrollTop; pintarLista(); $("epLista").scrollTop = y;
   });
 
-  let prep = 15;
+  let prep = 15, ubic = null;
   function paso2() {
     const r = resumen();
     modal(`<div class="ep-top"><h2>📍 Datos de entrega</h2><button class="ep-x" type="button" id="epX" aria-label="Cerrar">✕</button></div>
@@ -895,14 +897,54 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
       <label>Dirección del cliente<textarea id="epDir" rows="3" maxlength="200" placeholder="Barrio, calle, referencias, color de casa…"></textarea></label>
       <label>Teléfono del cliente<input id="epTel" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="8888 7777"></label>
       <small style="display:block;color:#57606A;margin:-2px 0 8px">🔒 El teléfono solo lo ve la central de Brother’s Deliverys.</small>
+      <div class="ep-ubic"><button type="button" id="epUbic" class="ep-ubic-btn"></button><button type="button" id="epUbicQ" class="ep-ubic-x" aria-label="Quitar ubicación">✕</button></div>
       <label>Nota para el repartidor (opcional)<input id="epNota" maxlength="200" placeholder="Ej. cobrar al entregar, sin cebolla…"></label>
       <strong style="display:block;margin:4px 0 6px">Listo para retirar en</strong>
       <div class="ep-chips" id="epPrep">${[10, 15, 20, 30].map((m) => `<button type="button" data-m="${m}" class="${m === prep ? "on" : ""}">${m} min</button>`).join("")}</div>
       <div id="epMsg" class="estado oculto" role="alert"></div>
       <div class="ep-pie"><button id="epEnv" class="primario" type="button">🛵 Enviar pedido</button><button id="epAtras" class="oscuro" type="button">‹ Volver a los productos</button></div>`);
     $("epX").onclick = cerrarModal; $("epAtras").onclick = paso1;
+    pintarUbic(); $("epUbic").onclick = abrirMapaCliente;
+    $("epUbicQ").onclick = () => { ubic = null; pintarUbic(); };
     $("epPrep").onclick = (e) => { const b = e.target.closest("[data-m]"); if (!b) return; prep = Number(b.dataset.m); document.querySelectorAll("#epPrep button").forEach((x) => x.classList.toggle("on", x === b)); };
     $("epEnv").onclick = enviar;
+  }
+
+  function pintarUbic() {
+    const b = $("epUbic"), x = $("epUbicQ"); if (!b) return;
+    b.textContent = ubic ? "✅ Ubicación marcada · Cambiar" : "📍 Marcar ubicación del cliente en el mapa (opcional)";
+    b.classList.toggle("on", !!ubic); x.style.display = ubic ? "" : "none";
+  }
+  /* Selector de ubicación: toca el mapa o arrastra el pin; también puedes usar tu GPS */
+  function abrirMapaCliente() {
+    if (typeof L === "undefined") return toast("El mapa no está disponible. Revisa tu conexión.");
+    const ov = document.createElement("div"); ov.className = "ep-mapa-ov";
+    ov.innerHTML = `<div class="ep-mapa-top"><b>📍 Ubicación del cliente</b><button type="button" class="ep-x" id="epMX" aria-label="Cerrar">✕</button></div>
+      <div id="epMapa" class="ep-mapa"></div>
+      <div class="ep-mapa-pie"><small id="epMHint">Toca el mapa para poner el pin.</small>
+      <div class="ep-mapa-bot"><button type="button" id="epMGps" class="oscuro">🎯 Mi ubicación</button><button type="button" id="epMOk" class="primario" disabled>Confirmar</button></div></div>`;
+    document.body.appendChild(ov);
+    let pos = ubic ? { lat: ubic.lat, lng: ubic.lng } : null, mk = null;
+    let c0 = { lat: 12.6294, lng: -87.1311 };
+    try { if (perfil && Number.isFinite(perfil.lat) && Number.isFinite(perfil.lng)) c0 = { lat: perfil.lat, lng: perfil.lng }; else { const c = Ciudades.porId(perfil && perfil.ciudad) || Ciudades.CATALOGO[0]; if (c) c0 = c; } } catch (_) {}
+    const m = L.map("epMapa", { zoomControl: true }).setView(pos ? [pos.lat, pos.lng] : [c0.lat, c0.lng], pos ? 17 : 15);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(m);
+    const poner = (ll, centrar) => {
+      pos = { lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6) };
+      if (mk) mk.setLatLng(pos); else mk = L.marker(pos, { draggable: true }).addTo(m).on("dragend", () => poner(mk.getLatLng(), false));
+      if (centrar) m.setView(pos, Math.max(m.getZoom(), 17));
+      $("epMOk").disabled = false; $("epMHint").textContent = "Pin puesto. Puedes arrastrarlo para ajustar.";
+    };
+    if (pos) poner(pos, false);
+    m.on("click", (e) => poner(e.latlng, false));
+    const cerrar = () => { try { m.remove(); } catch (_) {} ov.remove(); };
+    $("epMX").onclick = cerrar;
+    $("epMOk").onclick = () => { if (pos) { ubic = pos; cerrar(); pintarUbic(); } };
+    $("epMGps").onclick = () => {
+      if (!navigator.geolocation) return toast("Tu dispositivo no permite ubicación.");
+      navigator.geolocation.getCurrentPosition((p) => poner({ lat: p.coords.latitude, lng: p.coords.longitude }, true), () => toast("No se pudo obtener tu ubicación. Toca el mapa."), { enableHighAccuracy: true, timeout: 15000 });
+    };
+    setTimeout(() => m.invalidateSize(), 150);
   }
 
   let enviando = false;
@@ -922,10 +964,11 @@ setTimeout(() => { const s = $("splash"); if (s && !auth.currentUser) s.classLis
     const ciudad = perfil && typeof perfil.ciudad === "string" && /^[a-z0-9-]{2,30}$/.test(perfil.ciudad) ? perfil.ciudad : "";
     const pedido = {
       quiere: r.items.map((i) => i.q + " × " + i.n).join(", ").slice(0, 1000), origen: nombreN.length >= 2 ? nombreN : "Negocio", modo: "recibe",
-      destino: { tipo: "direccion", texto: dir.slice(0, 200) },
+      destino: ubic ? { tipo: "pin", lat: ubic.lat, lng: ubic.lng } : { tipo: "direccion", texto: dir.slice(0, 200) },
       servicio: "comida", tipo: "compra", restauranteUid: uid, restauranteNombre: nombreN, items: r.items, subtotal: r.subtotal
     };
-    if (nota) pedido.nota = nota;
+    const notaFin = ((ubic ? "📍 " + dir + (nota ? " · " : "") : "") + nota).slice(0, 200);   // con pin, la dirección escrita viaja en la nota
+    if (notaFin) pedido.nota = notaFin;
     if (ciudad) pedido.ciudadRuta = ciudad;
     const base = {
       clienteId: cid, nombre: ("🏪 " + nombreN).slice(0, 60), estado: "nuevo", creado: TSV, ts: TSV, ultimoMensaje: "", ultimoDe: "",
