@@ -1,7 +1,8 @@
 name: Construir APK del Restaurante
 
 # Se ejecuta a mano: GitHub → pestaña Actions → "Construir APK del Restaurante" → Run workflow.
-# Genera una APK INDEPENDIENTE de las del repartidor y del admin (otro appId: com.brothers.restaurante) cuya pantalla de inicio es restaurante.html.
+# Genera la APK del RESTAURANTE (appId: com.brothers.restaurante) cuya pantalla de inicio es restaurante.html.
+# Incluye la actualización automática desde el panel Admin («Lanzar actualización»): solo el APK la pide, la web nunca.
 on:
   workflow_dispatch:
 
@@ -43,30 +44,30 @@ jobs:
         run: |
           mkdir -p www
           cp *.html *.css *.js www/
-          # Iconos de las notificaciones (sw.js ya se copia con *.js)
-          cp manifest.json www/ 2>/dev/null || true
+          # Push del Restaurante: manifest + iconos de las notificaciones (sw.js ya se copia con *.js)
+          cp manifest.json www/
           cp icon-192.png icon-512.png icon-maskable-512.png badge-96.png www/ 2>/dev/null || echo "::warning::Faltan iconos PNG en la raiz del repositorio (icon-192.png, icon-512.png, icon-maskable-512.png, badge-96.png)."
-          # Icono de la app: puede estar en la raíz o en assets/ (si falta se usa icon-192.png)
+          # Icono de la app
           if [ -f icon-restaurante-only.png ]; then cp icon-restaurante-only.png www/icon-restaurante-only.png
           elif [ -f assets/icon-restaurante-only.png ]; then cp assets/icon-restaurante-only.png www/icon-restaurante-only.png
           else echo "::warning::No se encontró icon-restaurante-only.png ni en la raiz ni en assets/."; fi
-          for f in logo.png restaurante-icon.png; do
-            if [ -f "$f" ]; then cp "$f" "www/$f"; elif [ -f "assets/$f" ]; then cp "assets/$f" "www/$f"; else echo "::warning::Falta $f en la raiz o en assets/ (se usa icon-192.png)."; fi
-          done
           cp restaurante.html www/index.html
-          # Número de compilación que usa la actualización obligatoria del APK
-          echo "window.APK_VERSION = ${{ github.run_number }};" > www/apk-version.js
 
       - name: Instalar dependencias
-        run: |
-          npm install --legacy-peer-deps
-          npm install --legacy-peer-deps --save @capacitor-community/file-opener@^6 || echo "::warning::No se pudo instalar file-opener: la actualización abrirá el enlace en el navegador."
+        run: npm install --legacy-peer-deps
 
-      # Plugin de segundo plano específico del Restaurante
-      - name: Plugin de segundo plano
+      # Plugins de actualización automática (descargar e instalar el APK desde la app)
+      - name: Plugins de actualización automática y segundo plano
         run: |
-          B='@anuradev/capacitor-background-mode@^6'
-          npm install --legacy-peer-deps --save "$B" || echo "::warning::No se pudo instalar background-mode: no habrá modo de segundo plano."
+          npm install --legacy-peer-deps --save '@capacitor/filesystem@^6' '@capacitor-community/file-opener@^6' \
+            || { npm install --legacy-peer-deps --save '@capacitor/filesystem@^6' || echo "::warning::No se pudo instalar filesystem."; \
+                 npm install --legacy-peer-deps --save '@capacitor-community/file-opener@^6' || echo "::warning::No se pudo instalar file-opener: la app abrirá el APK en el navegador."; }
+
+      # Número de compilación: la app lo compara con la versión que publica el Admin
+      - name: Versión de esta compilación
+        run: |
+          echo "window.APK_VERSION = ${{ github.run_number }};" > www/apk-version.js
+          cat www/apk-version.js
 
       # Garantiza que Capacitor (core, android y CLI) estén bien instalados justo antes de crear el proyecto Android.
       # Repara el error "npm error could not determine executable to run" (el comando cap no existe en node_modules/.bin).
@@ -117,8 +118,6 @@ jobs:
           if [ -f icon-restaurante-only.png ] && [ ! -f assets/icon-restaurante-only.png ]; then cp icon-restaurante-only.png assets/icon-restaurante-only.png; fi
           if [ -f assets/icon-restaurante-only.png ]; then
             cp assets/icon-restaurante-only.png assets/icon-only.png
-          elif [ -f icon-512.png ]; then
-            cp icon-512.png assets/icon-only.png
           fi
           if [ -f assets/icon-restaurante-foreground.png ]; then
             cp assets/icon-restaurante-foreground.png assets/icon-foreground.png
@@ -127,60 +126,19 @@ jobs:
             cp assets/icon-restaurante-background.png assets/icon-background.png
           fi
           if [ -d assets-restaurante ]; then rm -rf assets && cp -r assets-restaurante assets; fi
-          # Icono de la app = restaurante-icon.png (raíz o assets/); tiene prioridad sobre cualquier otro
-          SRC_ICON=""
-          if [ -f restaurante-icon.png ]; then SRC_ICON=restaurante-icon.png; elif [ -f assets/restaurante-icon.png ]; then SRC_ICON=assets/restaurante-icon.png; fi
-          if [ -n "$SRC_ICON" ]; then
-            mkdir -p assets; cp "$SRC_ICON" assets/icon-only.png
-            # Icono adaptativo: fondo blanco + logo al 70 % centrado (zona segura de Android). Sin fondo, el build falla (falta mipmap/ic_launcher_background).
-            python3 -m pip install --quiet pillow
-            SRC_ICON="$SRC_ICON" python3 - <<'PYI'
-          import os
-          from PIL import Image
-          im = Image.open(os.environ['SRC_ICON']).convert('RGBA')
-          # Recorta bordes transparentes o blancos para que el color del icono llene todo el cuadro
-          w, h = im.size; px = im.load()
-          def util(x, y):
-              r, g, b, a = px[x, y]
-              return a > 20 and not (r > 235 and g > 235 and b > 235)
-          xs = [x for x in range(0, w, 2) for y in range(0, h, 8) if util(x, y)]
-          ys = [y for y in range(0, h, 2) for x in range(0, w, 8) if util(x, y)]
-          if xs and ys:
-              im = im.crop((max(0, min(xs)), max(0, min(ys)), min(w, max(xs) + 2), min(h, max(ys) + 2)))
-          im = im.resize((1024, 1024), Image.LANCZOS)
-          # Color de fondo = color del borde del icono (muestra a ~6 % del borde, centrada)
-          c = im.getpixel((512, 60))[:3]
-          Image.new('RGBA', (1024, 1024), c + (255,)).save('assets/icon-background.png')
-          im.save('assets/icon-foreground.png')
-          im.save('assets/icon-only.png')
-          PYI
-            echo "Icono de la app: $SRC_ICON"
-          else echo "::warning::Falta restaurante-icon.png (raíz o assets/): se usa el icono anterior."; fi
-          if [ -f assets/icon-only.png ]; then npx --yes @capacitor/assets generate --android; else echo "::warning::Sin icono fuente: se usa el icono por defecto de Capacitor."; fi
+          if [ -f assets/icon-only.png ]; then npx --yes @capacitor/assets generate --android; else echo "::warning::Sin icon-restaurante-only.png: se deja el icono por defecto."; fi
 
-      - name: Permisos y canal de notificaciones
+      - name: Permisos
         run: |
-          # Sonido con voz «Tienes una solicitud de pedido» para el canal urgente (res/raw/solicitud_pedido.ogg)
-          mkdir -p android/app/src/main/res/raw
-          OK_SND=0
-          for ext in mp3 ogg wav m4a aac flac; do
-            for dir in . assets; do
-              if [ "$OK_SND" = "0" ] && [ -f "$dir/solicitud_pedido.$ext" ]; then cp "$dir/solicitud_pedido.$ext" "android/app/src/main/res/raw/solicitud_pedido.$ext"; OK_SND=1; echo "Sonido urgente: $dir/solicitud_pedido.$ext"; fi
-            done
-          done
-          if [ "$OK_SND" = "0" ]; then echo "::warning::Falta solicitud_pedido.(mp3|ogg|wav|m4a|aac|flac) en la raiz: el canal urgente sonara con el tono por defecto."; fi
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p, encoding='utf-8').read()
-          perms = ["INTERNET", "POST_NOTIFICATIONS", "VIBRATE", "WAKE_LOCK", "REQUEST_INSTALL_PACKAGES", "USE_FULL_SCREEN_INTENT", "CAMERA", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_DATA_SYNC"]
+          perms = ["INTERNET", "POST_NOTIFICATIONS", "VIBRATE", "WAKE_LOCK", "USE_FULL_SCREEN_INTENT", "CAMERA", "REQUEST_INSTALL_PACKAGES", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_DATA_SYNC"]
           add = ''.join('    <uses-permission android:name="android.permission.%s" />\n' % x for x in perms if 'android.permission.%s"' % x not in s)
           if 'android.hardware.camera' not in s:
               add += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
           s = s.replace('<application', add + '    <application', 1)
-          meta = '        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="pedidos" />\n'
-          if 'default_notification_channel_id' not in s:
-              s = s.replace('</application>', meta + '    </application>', 1)
-          open(p, 'w', encoding='utf-8').write(s)
+                    open(p, 'w', encoding='utf-8').write(s)
           PY
 
       # Firma con la llave fija y estable
@@ -189,16 +147,9 @@ jobs:
           python3 - <<'PY'
           import os, re, sys
           ws = os.environ['GITHUB_WORKSPACE']
-          # Si no hay llave propia del restaurante se reutiliza la del admin (Android permite la misma llave en apps con distinto appId)
           if not (os.path.exists('restaurante-release.keystore') and os.path.exists('restaurante-release.properties')):
-              if os.path.exists('admin-release.keystore') and os.path.exists('admin-release.properties'):
-                  import shutil
-                  shutil.copy('admin-release.keystore', 'restaurante-release.keystore')
-                  shutil.copy('admin-release.properties', 'restaurante-release.properties')
-                  print('::notice::Sin llave propia: se usa la del admin para firmar.')
-              else:
-                  print('::error::Faltan restaurante-release.keystore/.properties (o admin-release.keystore/.properties) en la raiz del repositorio.')
-                  sys.exit(1)
+              print('::error::Faltan restaurante-release.keystore y restaurante-release.properties en la raiz del repositorio.')
+              sys.exit(1)
           props = {}
           for linea in open('restaurante-release.properties', encoding='utf-8'):
               if '=' in linea:
@@ -244,5 +195,5 @@ jobs:
       - name: Mostrar versión y enlace
         run: |
           echo "### APK del Restaurante listo" >> $GITHUB_STEP_SUMMARY
-          echo "Versión: **${{ github.run_number }}**" >> $GITHUB_STEP_SUMMARY
+          echo "Versión para publicar en Lanzar actualización: **${{ github.run_number }}**" >> $GITHUB_STEP_SUMMARY
           echo "Enlace directo: https://github.com/${{ github.repository }}/releases/download/restaurante-v${{ github.run_number }}/brothers-restaurante-v${{ github.run_number }}.apk" >> $GITHUB_STEP_SUMMARY
