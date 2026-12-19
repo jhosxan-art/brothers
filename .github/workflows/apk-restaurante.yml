@@ -138,7 +138,7 @@ jobs:
           if 'android.hardware.camera' not in s:
               add += '    <uses-feature android:name="android.hardware.camera" android:required="false" />\n'
           s = s.replace('<application', add + '    <application', 1)
-                    open(p, 'w', encoding='utf-8').write(s)
+          open(p, 'w', encoding='utf-8').write(s)
           PY
 
       # Firma con la llave fija y estable
