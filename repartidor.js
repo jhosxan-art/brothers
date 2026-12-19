@@ -1502,6 +1502,10 @@ function totalCobrar(v) {
   const f = v && v.factura; if (!f || typeof f.total !== "number") return null;
   const r2n = (n) => Math.round(n * 100) / 100;
   let base = conIvaFaltante(f, f.total);
+  try {   /* el total de la factura no trae el «+7 IVA extra» pero el detalle sí: se suma una sola vez */
+    const d = v.detalle, ivD = ivaDe(d);
+    if (ivD > 0 && base === f.total && Math.abs(f.total - ((Number(d.subtotal) || 0) + (Number(d.delivery) || 0) - ivD)) < 0.011) base = r2n(f.total + ivD);
+  } catch (_) {}
   try {
     if (v.sub && v.sub.items && v.sub.items.length) { const g = SubFactura.calcular(f, v.sub).gran; if (typeof g === "number" && isFinite(g)) base = g; }
   } catch (_) {}
