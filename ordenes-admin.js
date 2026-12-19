@@ -3542,23 +3542,56 @@ const RendimientoEquipo = (() => {
     } catch (_) { }
     a.ts = Date.now(); a.cargando = false; pedirPintar();
   }
+  /* Neto de días anteriores: lo que te debe (comisión) menos lo que le debes (transferencias) */
+  function netoAtr(com, tr) {
+    const n = r2(num(com) - num(tr));
+    if (n > 0) return { n, txt: "Te debe (neto)", color: "#0a5a2a" };
+    if (n < 0) return { n: Math.abs(n), txt: "Le debes (neto)", color: "#9a1c1c" };
+    return { n: 0, txt: "Cuentas saldadas", color: "#57606A" };
+  }
   function resumenAtr(uid) {
     const a = atr[uid]; if (!a || !a.ts) return { listo: false, com: 0, tr: 0, dias: [], lista: [] };
     const dias = a.dias.filter((d) => d.monto > 0 && !cubierto(uid, d.dia));
     return { listo: true, com: r2(dias.reduce((t, d) => t + d.monto, 0)), tr: r2(a.tr.reduce((t, e) => t + num(e.debe != null ? e.debe : e.total), 0)), dias, lista: a.tr };
   }
+  if (!document.getElementById("estiloAtr")) {
+    const st = document.createElement("style"); st.id = "estiloAtr";
+    st.textContent =
+      ".atr{margin-top:10px;border:1px solid #f0c36d;background:#fff8e6;border-radius:14px;padding:10px;box-sizing:border-box;max-width:100%;overflow:hidden}" +
+      ".atr *{box-sizing:border-box;min-width:0}" +
+      ".atr-cab{appearance:none;background:none;border:0;padding:0;margin:0;width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;text-align:left;font:inherit;color:inherit;cursor:pointer}" +
+      ".atr-cab b{font-size:15px;overflow-wrap:anywhere}.atr-fl{font-size:20px;transition:transform .2s}" +
+      ".atr-res{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}" +
+      ".atr-chip{border-radius:10px;padding:7px 8px;background:#fff;border:1px solid #ead9a8;text-align:center;line-height:1.2}" +
+      ".atr-chip small{display:block;font-size:11.5px;font-weight:700;color:#57606A}.atr-chip b{display:block;font-size:15px;overflow-wrap:anywhere}" +
+      ".atr-neto{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:10px;padding:9px 12px;background:#fff;border:2px solid currentColor}" +
+      ".atr-neto small{font-size:13px;font-weight:800}.atr-neto b{font-size:20px}" +
+      ".atr-sec{margin-top:12px}.atr-sec-t{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;padding-bottom:6px;border-bottom:1px dashed #d9c27d}" +
+      ".atr-sec-t span{flex:1 1 auto;overflow-wrap:anywhere}.atr-sec-t b{flex:none;font-size:15px}" +
+      ".atr-item{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;margin-top:8px;padding:9px 10px;border-radius:12px;background:#fff;border:1px solid #efe2b8}" +
+      ".atr-item .t{font-weight:700;font-size:14px;overflow-wrap:anywhere}.atr-item .t small{display:block;font-weight:600;font-size:12.5px;color:#57606A}" +
+      ".atr-item .m{font-weight:800;font-size:16px;text-align:right;white-space:nowrap}" +
+      ".atr-item button{grid-column:1 / -1;margin-top:6px;width:100%;min-height:40px;border:0;border-radius:10px;background:#1E9B5A;color:#fff;font-weight:800;font-size:14px;white-space:nowrap;padding:0 10px}";
+    document.head.appendChild(st);
+  }
   function htmlAtr(uid) {
     const r = resumenAtr(uid);
     if (!r.listo) return '<div class="rd-fila sub"><span>📆 Revisando días anteriores…</span></div>';
     if (!r.dias.length && !r.lista.length) return '<div style="margin-top:8px;padding:9px 11px;border-radius:12px;background:#e7f9ee;color:#0a5a2a;font-size:13px;font-weight:700">✅ Al día: sin comisión ni transferencias pendientes de días anteriores</div>';
-    const fd = r.dias.map((d) => `<div class="rd-fila"><span>${esc(diaTxt(d.dia))} · ${d.n} pedido${d.n === 1 ? "" : "s"}</span><b>${dinero(d.monto)}</b><button type="button" class="mini" data-rddia="${esc(uid + "|" + d.dia + "|" + d.monto)}">Marcar entregado</button></div>`).join("");
-    const ft = r.lista.map((e) => `<div class="rd-fila"><span>🧾 ${esc(e.codigo)}<small style="display:block;opacity:.75">${esc(e.cliente || "")}${e.dia ? " · " + esc(diaTxt(e.dia)) : ""}</small></span><b>${dinero(e.debe != null ? e.debe : e.total)}</b><button type="button" class="mini" data-rdpag="${esc(uid + "|" + e.k)}">Marcar pagada</button></div>`).join("");
+    const nt = netoAtr(r.com, r.tr);
+    const fd = r.dias.map((d) => `<div class="atr-item"><div class="t">${esc(diaTxt(d.dia))}<small>${d.n} pedido${d.n === 1 ? "" : "s"}</small></div><div class="m">${dinero(d.monto)}</div><button type="button" data-rddia="${esc(uid + "|" + d.dia + "|" + d.monto)}">✔ Marcar entregado</button></div>`).join("");
+    const ft = r.lista.map((e) => `<div class="atr-item"><div class="t">🧾 ${esc(e.codigo)}<small>${esc(e.cliente || "Cliente")}${e.dia ? " · " + esc(diaTxt(e.dia)) : ""}</small></div><div class="m">${dinero(e.debe != null ? e.debe : e.total)}</div><button type="button" data-rdpag="${esc(uid + "|" + e.k)}">✔ Marcar pagada</button></div>`).join("");
     const pleg = !!rtAtr[uid];
-    return `<div class="rd-atr" style="margin-top:8px;border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;padding:10px">
-      <button type="button" data-rdatr="${esc(uid)}" aria-expanded="${pleg ? "false" : "true"}" style="appearance:none;background:none;border:0;padding:0;margin:0;width:100%;display:flex;align-items:center;gap:8px;text-align:left;font:inherit;color:inherit;cursor:pointer"><b style="flex:1;min-width:0">📆 Pendiente de días anteriores<small style="display:block;font-weight:600;opacity:.8">${r.com > 0 ? "Te debe " + esc(dinero(r.com)) : ""}${r.com > 0 && r.tr > 0 ? " · " : ""}${r.tr > 0 ? "Le debes " + esc(dinero(r.tr)) : ""}</small></b><span class="rd-atr-fl" style="font-size:20px;transition:transform .2s;transform:rotate(${pleg ? -90 : 0}deg)">▾</span></button>
-      <div class="rd-atr-cuerpo" style="display:${pleg ? "none" : "block"};margin-top:6px">
-      ${r.dias.length ? `<div class="rd-fila fuerte"><span>💵 Te debe comisión y deducciones</span><b>${dinero(r.com)}</b></div>${fd}` : ""}
-      ${r.lista.length ? `<div class="rd-fila fuerte"><span>🏦 Le debes por transferencias</span><b>${dinero(r.tr)}</b></div>${ft}` : ""}
+    return `<div class="atr">
+      <button type="button" class="atr-cab" data-rdatr="${esc(uid)}" aria-expanded="${pleg ? "false" : "true"}"><b>📆 Pendiente de días anteriores</b><span class="atr-fl" style="transform:rotate(${pleg ? -90 : 0}deg)">▾</span></button>
+      <div class="atr-res">
+        <div class="atr-chip"><small>💵 Te debe</small><b>${dinero(r.com)}</b></div>
+        <div class="atr-chip"><small>🏦 Le debes</small><b>${dinero(r.tr)}</b></div>
+        <div class="atr-neto" style="color:${nt.color}"><small>${nt.txt}</small><b>${dinero(nt.n)}</b></div>
+      </div>
+      <div class="rd-atr-cuerpo" style="display:${pleg ? "none" : "block"}">
+        ${r.dias.length ? `<div class="atr-sec"><div class="atr-sec-t"><span>💵 Te debe comisión y deducciones</span><b>${dinero(r.com)}</b></div>${fd}</div>` : ""}
+        ${r.lista.length ? `<div class="atr-sec"><div class="atr-sec-t"><span>🏦 Le debes por transferencias</span><b>${dinero(r.tr)}</b></div>${ft}</div>` : ""}
       </div>
     </div>`;
   }
@@ -3628,7 +3661,7 @@ const RendimientoEquipo = (() => {
     const cortina = uid ? `<button class="eq-cortina rd-cortina" type="button" data-rdcort="${esc(uid)}" aria-expanded="${plegada ? "false" : "true"}" aria-label="${plegada ? "Expandir" : "Contraer"} la tarjeta de ${esc(titulo)}"><span class="eq-flecha" aria-hidden="true"></span></button>` : "";
     const filaTra = uid ? `<div class="rd-min-fila tra"><span>🏦 Se le debe en transferencias${tr.pag ? `<small>Ya pagado: ${esc(dinero(tr.pag))}</small>` : ""}</span><b>${dinero(tr.pend)}</b></div>` : "";
     const ra = uid && !esTotal ? resumenAtr(uid) : null;
-    const filaAtr = ra && (ra.com > 0 || ra.tr > 0) ? `<div class="rd-min-fila tra" style="background:#fff3cd"><span>⚠️ Pendiente de días anteriores<small>${ra.com > 0 ? "Te debe " + esc(dinero(ra.com)) : ""}${ra.com > 0 && ra.tr > 0 ? " · " : ""}${ra.tr > 0 ? "Le debes " + esc(dinero(ra.tr)) : ""}</small></span><b>${dinero(ra.com + ra.tr)}</b></div>` : "";
+    const filaAtr = ra && (ra.com > 0 || ra.tr > 0) ? `<div class="rd-min-fila tra" style="background:#fff3cd"><span>⚠️ Pendiente de días anteriores<small>${ra.com > 0 ? "Te debe " + esc(dinero(ra.com)) : ""}${ra.com > 0 && ra.tr > 0 ? " · " : ""}${ra.tr > 0 ? "Le debes " + esc(dinero(ra.tr)) : ""}</small></span><b style="text-align:right;color:${netoAtr(ra.com, ra.tr).color}">${dinero(netoAtr(ra.com, ra.tr).n)}<small style="display:block;font-size:12px;font-weight:700">${netoAtr(ra.com, ra.tr).txt}</small></b></div>` : "";
     const regT = uid && !esTotal ? regEnt(uid) : null, verdeT = esVerde(regT);
     return `<div class="rd-tarjeta${esTotal ? " total" : ""}${plegada ? " plegada" : ""}${verdeT ? " entregada" : ""}" data-uid="${esc(uid || "")}">
       <div class="rd-cab">${av}<div><strong>${esc(titulo)}</strong><small>${esc(sub)}</small></div><span class="rd-n" title="Pedidos realizados">${t.n}</span>${cortina}</div>
@@ -3765,7 +3798,7 @@ const RendimientoEquipo = (() => {
       if (en) { alternarEntrega(en.dataset.rdent); return; }
       const ca = ev.target.closest("[data-rdatr]");
       if (ca) {
-        const u = ca.dataset.rdatr, box = ca.closest(".rd-atr"), cu = box && box.querySelector(".rd-atr-cuerpo"), fl = box && box.querySelector(".rd-atr-fl");
+        const u = ca.dataset.rdatr, box = ca.closest(".atr"), cu = box && box.querySelector(".rd-atr-cuerpo"), fl = box && box.querySelector(".atr-fl");
         const plegar = !(rtAtr[u]); if (plegar) rtAtr[u] = true; else delete rtAtr[u];
         try { localStorage.setItem(CLAVE_ATR, JSON.stringify(rtAtr)); } catch (_) {}
         if (cu) cu.style.display = plegar ? "none" : "block"; if (fl) fl.style.transform = "rotate(" + (plegar ? -90 : 0) + "deg)";
