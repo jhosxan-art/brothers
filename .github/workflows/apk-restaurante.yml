@@ -147,19 +147,25 @@ jobs:
           python3 - <<'PY'
           import os, re, sys
           ws = os.environ['GITHUB_WORKSPACE']
-          if not (os.path.exists('restaurante-release.keystore') and os.path.exists('restaurante-release.properties')):
-              print('::error::Faltan restaurante-release.keystore y restaurante-release.properties en la raiz del repositorio.')
+          import glob
+          # Llave: primero la propia del restaurante; si no existe, se reutiliza otra llave fija del repositorio
+          # (p. ej. admin-release o repartidor-release). Una misma llave puede firmar varias apps.
+          cands = ['restaurante'] + sorted(x[:-len('-release.keystore')] for x in glob.glob('*-release.keystore') if not x.startswith('restaurante-'))
+          nombre = next((c for c in cands if os.path.exists(c + '-release.keystore') and os.path.exists(c + '-release.properties')), None)
+          if not nombre:
+              print('::error::No hay ninguna llave fija (*-release.keystore + *-release.properties) en la raiz del repositorio.')
               sys.exit(1)
+          print('Firmando con la llave:', nombre + '-release.keystore')
           props = {}
-          for linea in open('restaurante-release.properties', encoding='utf-8'):
+          for linea in open(nombre + '-release.properties', encoding='utf-8'):
               if '=' in linea:
                   k, v = linea.strip().split('=', 1); props[k] = v
           p = 'android/app/build.gradle'
           s = open(p, encoding='utf-8').read()
           n = int(os.environ['GITHUB_RUN_NUMBER'])
-          firma = ("\n    signingConfigs {\n        debug {\n            storeFile file('%s/restaurante-release.keystore')\n"
+          firma = ("\n    signingConfigs {\n        debug {\n            storeFile file('%s/%s-release.keystore')\n"
                    "            storePassword '%s'\n            keyAlias '%s'\n            keyPassword '%s'\n        }\n    }\n"
-                   % (ws, props['storePassword'], props['keyAlias'], props['keyPassword']))
+                   % (ws, nombre, props['storePassword'], props['keyAlias'], props['keyPassword']))
           s = s.replace('android {', 'android {' + firma, 1)
           s = re.sub(r'versionCode\s+\d+', 'versionCode %d' % (100 + n), s, count=1)
           s = re.sub(r'versionName\s+"[^"]*"', 'versionName "%d"' % n, s, count=1)
